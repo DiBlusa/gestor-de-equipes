@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Esqueci minha senha{% endblock %}
+{% block conteudo %}
+<div class="tela-acesso">
+  <div class="cartao login">
+    <img class="login-logo" src="{{ url_for('static', filename='img/logo.svg') }}" alt="Ephen" width="480" height="120">
+    <h1>Esqueci minha senha</h1>
+    <p class="subtitulo">Informe o seu login. Um administrador vai redefinir a senha e te passar uma temporária.</p>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Login <input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="Login" required autofocus></label>
+      <button class="botao largo">Pedir redefinição</button>
+    </form>
+    <p class="rodape-login"><a href="{{ url_for('acesso.login') }}">Voltar para o login</a></p>
+  </div>
+  <p class="rodape-acesso">{{ nome_organizacao }}</p>
+</div>
+{% endblock %}

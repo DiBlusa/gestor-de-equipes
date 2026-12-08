@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Novo usuário{% endblock %}
+{% block conteudo %}
+<a class="voltar" href="{{ url_for('usuarios.lista') }}">{{ icone("arrow-left") }}Usuários</a>
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Novo usuário</h1>
+    <p class="subtitulo">A conta já nasce liberada, com uma senha temporária que a pessoa troca no primeiro acesso.</p>
+  </div>
+</div>
+<form method="post" class="cartao formulario" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <fieldset>
+    <legend>{{ icone("users") }}Dados da conta</legend>
+    <label>Nome <input name="nome" value="{{ d.nome or '' }}" maxlength="120" required></label>
+    <div class="linha">
+      <label>Login (opcional)
+        <input name="login" value="{{ d.login or '' }}" maxlength="40" pattern="[a-z0-9][a-z0-9._\-]{1,39}"
+               autocapitalize="none" spellcheck="false" placeholder="Em branco = gerado do nome"></label>
+      <label>Cargo <input name="cargo" value="{{ d.cargo or '' }}" maxlength="80" placeholder="Ex.: Estagiário"></label>
+    </div>
+    <p class="nota">{{ icone("info") }}<span>O login é a <strong>primeira letra do nome + o último sobrenome</strong>
+      (Carlos Eduardo Conceição → <code>cconceicao</code>). Se já existir, ganha um número: <code>cconceicao2</code>.</span></p>
+    <label>E-mail (usado no "Entrar com Google") <input name="email" type="email" value="{{ d.email or '' }}" maxlength="254" required></label>
+    <label>Nível de acesso
+      <select name="nivel" required>
+        <option value="visualizador" {{ 'selected' if d.nivel != 'admin' }}>Visualizador (só consulta e exporta PDF)</option>
+        <option value="admin" {{ 'selected' if d.nivel == 'admin' }}>Administrador (pode alterar tudo)</option>
+      </select>
+    </label>
+  </fieldset>
+  <fieldset>
+    <legend>{{ icone("key") }}Senha</legend>
+    <p class="nota">{{ icone("info") }}<span>Deixe em branco para o sistema <strong>gerar uma senha temporária forte</strong>.
+      Ela aparece uma única vez na próxima tela.</span></p>
+    <label>Ou digite uma senha temporária (opcional)
+      <input name="senha_manual" type="password" minlength="8" maxlength="128" autocomplete="new-password"></label>
+  </fieldset>
+  <div class="botoes">
+    <a href="{{ url_for('usuarios.lista') }}" class="botao secundario">Cancelar</a>
+    <button class="botao">{{ icone("user-plus") }}Criar conta</button>
+  </div>
+</form>
+{% endblock %}

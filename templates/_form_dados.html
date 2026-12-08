@@ -1,0 +1,33 @@
+{#- Campos do cadastro (dados e contrato). Usado em funcionario_form.html e no perfil.
+    Precisa de: f, novo, cargos, setores. -#}
+{% from "_icones.html" import icone %}
+  <fieldset>
+    <legend>{{ icone("users") }}Dados do funcionário</legend>
+    <label>Nome completo <input name="nome" value="{{ f.nome or '' }}" autocomplete="off" required></label>
+    <div class="linha">
+      {% for campo, rotulo, opcoes in [('cargo', 'Cargo', cargos), ('setor', 'Setor', setores)] %}
+      {% set atual = f[campo] or '' %}
+      <label>{{ rotulo }}
+        <select name="{{ campo }}" required>
+          <option value="" disabled {{ 'selected' if atual not in opcoes }}>Selecione…</option>
+          {% for op in opcoes %}<option {{ 'selected' if op == atual }}>{{ op }}</option>{% endfor %}
+        </select>
+        {% if atual and atual not in opcoes %}
+        <span class="dica campo-aviso">Valor atual "{{ atual }}" não está mais na lista. Escolha uma das opções.</span>
+        {% endif %}
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>{{ icone("calendar") }}Contrato</legend>
+    <div class="linha">
+      <label>Início do contrato <input type="date" name="inicio_contrato" value="{{ (f.inicio_contrato|string)[:10] if f.inicio_contrato }}" required></label>
+      <label>Fim do contrato <input type="date" name="fim_contrato" value="{{ (f.fim_contrato|string)[:10] if f.fim_contrato }}" required></label>
+    </div>
+    <p class="nota">{{ icone("info") }}<span>As férias são criadas sozinhas nos últimos 30 dias do contrato.
+      {%- if not novo %} Para um contrato novo depois deste, use <a href="{{ url_for('funcionarios.renovar', fid=f.id) }}">Renovar contrato</a>
+      em vez de mudar as datas aqui: assim o período atual fica no histórico e as férias não tiradas passam para o novo contrato.{% endif %}</span></p>
+  </fieldset>
+

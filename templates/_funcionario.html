@@ -1,0 +1,18 @@
+{#- Link para o perfil do funcionário: o nome e o círculo de iniciais levam a /funcionarios/<id>.
+    Uso: {% from "_funcionario.html" import link_funcionario %}
+         {{ link_funcionario(f.id, f.nome) }}                         nome + iniciais
+         {{ link_funcionario(f.id, f.nome, extra=f.setor) }}          com uma linha pequena embaixo
+         {{ link_funcionario(f.id, f.nome, avatar=false) }}           só o nome (listas compactas)
+         {{ link_funcionario(f.id, f.nome, secao="ferias") }}         abre na seção (#contrato, #horario, #ferias)
+-#}
+{% macro link_funcionario(id, nome, avatar=true, secao=none, extra=none, vazio_avatar=false) -%}
+{%- set url = url_for('funcionarios.perfil', fid=id) ~ ('#' ~ secao if secao else '') -%}
+{%- if avatar -%}
+<a class="pessoa link-pessoa" href="{{ url }}"><span class="avatar{{ ' vazio-avatar' if vazio_avatar }}" aria-hidden="true">
+  {{- '' if vazio_avatar else nome|iniciais }}</span>
+  {%- if extra %}<span class="pessoa-texto"><strong>{{ nome }}</strong><small>{{ extra }}</small></span>
+  {%- else %}<strong>{{ nome }}</strong>{% endif %}</a>
+{%- else -%}
+<a class="link-pessoa" href="{{ url }}">{{ nome }}</a>
+{%- endif -%}
+{%- endmacro %}

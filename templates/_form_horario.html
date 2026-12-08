@@ -1,0 +1,44 @@
+{#- Grade da semana do formulário de horário (campos, horas do dia, erros por dia, total e regra do almoço).
+    Usado em horario_form.html e no perfil, dentro de um <form> com os data-* que o app.js lê.
+    Precisa de: f, atuais, dias_semana, vinculo, rh, carga, erros_por_dia.
+    Opcional: origens ({dia: "base"|"ajuste"}; a tela de ajuste pinta os dias que já têm ajuste aprovado). -#}
+{% from "_icones.html" import icone %}
+    <table class="tabela-semana">
+      <thead><tr>
+        <th scope="col">Dia</th><th scope="col">Entrada</th><th scope="col">Saída</th>
+        <th scope="col">Almoço de</th><th scope="col">Almoço até</th><th scope="col" class="num">Horas</th>
+        <th scope="col"><span class="visualmente-oculto">Limpar</span></th>
+      </tr></thead>
+      {% for d in dias_semana %}
+      {% set i = loop.index0 %}
+      {% set h = atuais.get(i) or {} %}
+      {% set erros_dia = erros_por_dia.get(i, []) %}
+      <tbody class="dia{{ ' origem-' ~ origens[i] if origens is defined and origens.get(i) }}" data-dia="{{ i }}">
+        <tr class="linha-dia">
+          <th scope="row" class="nome-dia" id="dia-{{ i }}">{{ d }}</th>
+          {% for campo, rotulo in [('entrada', 'Entrada'), ('saida', 'Saída'), ('almoco_inicio', 'Almoço de'), ('almoco_fim', 'Almoço até')] %}
+          <td class="campo-hora campo-{{ campo }}">
+            <label><span class="rotulo-campo">{{ rotulo }}<span class="visualmente-oculto"> de {{ d }}</span></span>
+              <input type="time" name="{{ campo }}_{{ i }}" value="{{ h[campo] or '' }}" data-dia="{{ i }}"
+                     aria-describedby="erro-dia-{{ i }}"></label>
+          </td>
+          {% endfor %}
+          <td class="num horas-dia"><span class="duracao" id="duracao-{{ i }}" aria-live="polite">
+            {%- set minutos = rh.minutos_trabalhados(vinculo, h.entrada, h.saida, h.almoco_inicio, h.almoco_fim) -%}
+            {{ rh.formatar_duracao(minutos) if minutos else '—' }}</span></td>
+          <td class="limpar"><button type="button" class="botao-icone" data-limpar="{{ i }}" aria-label="Limpar {{ d }}"
+                                     title="Sem expediente">{{ icone("x") }}</button></td>
+        </tr>
+        <tr class="linha-erro">
+          <td colspan="7"><span class="erro-dia" id="erro-dia-{{ i }}" aria-live="polite"
+                                {%- if erros_dia %} data-servidor="1"{% endif %}>{{ erros_dia|join(' ') }}</span></td>
+        </tr>
+      </tbody>
+      {% endfor %}
+    </table>
+    <p class="total-carga" id="total-semana">Total na semana: {{ rh.formatar_duracao(carga) }}</p>
+    <p class="nota">{{ icone("info") }}<span>
+      {%- if vinculo == 'Estágio' %}Estagiário: com mais de {{ rh.LIMITE_MEIO_PERIODO_ESTAGIO_H }}h no dia, almoço de {{ rh.ALMOCO_ESTAGIO_MIN }} min
+        (conta como trabalhado). Com {{ rh.LIMITE_MEIO_PERIODO_ESTAGIO_H }}h ou menos, sem almoço.
+      {%- else %}{{ f.cargo or 'PSS/Contratado' }}: almoço de {{ rh.ALMOCO_PSS_CARGO_MIN }} min em todo dia com expediente, descontado das horas.{% endif %}
+      O almoço precisa ficar entre {{ rh.JANELA_ALMOCO[0] }} e {{ rh.JANELA_ALMOCO[1] }}.</span></p>

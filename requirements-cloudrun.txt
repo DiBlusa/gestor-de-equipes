@@ -1,0 +1,4 @@
+# Só para o Cloud Run (PostgreSQL + Gunicorn). No PythonAnywhere use apenas requirements.txt.
+-r requirements.txt
+gunicorn==23.0.0
+psycopg[binary]==3.2.13

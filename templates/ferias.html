@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% from "_funcionario.html" import link_funcionario %}
+{% block titulo %}Férias{% endblock %}
+{% block classe_main %} class="container-largo"{% endblock %}
+{% block conteudo %}
+{% set n_funcs = lista | selectattr('periodo', 'equalto', 1) | list | length %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Férias</h1>
+    <p class="subtitulo">{{ lista|length }} {{ 'período' if lista|length == 1 else 'períodos' }} ·
+      {{ n_funcs }} {{ 'funcionário ativo' if n_funcs == 1 else 'funcionários ativos' }}</p>
+  </div>
+  <div class="botoes">
+    <a class="botao" href="{{ url_for('ferias.exportar_pdf') }}">{{ icone("file-down") }}Exportar PDF</a>
+  </div>
+</div>
+
+<p class="nota">{{ icone("info") }}<span><strong>Aguardando</strong>: ainda não completou 6 meses de contrato ·
+  <strong>Pendente</strong>: já pode tirar · <strong>Prevista</strong> e <strong>Tirada</strong> são marcadas à mão.
+  As datas ficam em cinza até virar Prevista ou Tirada. <strong>Dias restantes</strong>: saldo de férias
+  (15 dias a cada 6 meses de contrato, menos os já tirados); clique no nome para ver o perfil, com o detalhe.</span></p>
+
+{% if lista %}
+<div class="barra-ferramentas">
+  <div class="filtros" role="group" aria-label="Filtrar por status">
+    <button type="button" class="chip ativo" data-filtro-status="" aria-pressed="true">Todos <span class="chip-qtd">{{ lista|length }}</span></button>
+    {% for s in status %}
+      {% set n = lista | selectattr('status', 'equalto', s) | list | length %}
+      <button type="button" class="chip" data-filtro-status="{{ s }}" aria-pressed="false"><span class="ponto status-{{ s|lower }}"></span>{{ s }} <span class="chip-qtd">{{ n }}</span></button>
+    {% endfor %}
+  </div>
+  <label class="busca">
+    <span class="visualmente-oculto">Buscar</span>
+    {{ icone("search") }}
+    <input type="search" id="busca" data-busca="#tabela-ferias" placeholder="Buscar por nome" autocomplete="off" maxlength="80">
+  </label>
+</div>
+
+<div class="tabela-rolagem">
+<table id="tabela-ferias" class="tabela-agrupada tabela-larga tabela-cartoes">
+  <thead><tr>
+    <th class="col-nome">Nome</th><th class="num">Dias restantes</th><th>Período</th><th>Início</th><th>Fim</th><th class="num">Dias</th><th>Status</th><th>Deseja os 15 dias</th>
+    {% if usuario.admin %}<th><span class="visualmente-oculto">Ações</span></th>{% endif %}
+  </tr></thead>
+  <tbody>
+  {% set ns = namespace(grupo=0) %}
+  {% for r in lista %}
+    {% if r.periodo == 1 %}{% set ns.grupo = ns.grupo + 1 %}{% endif %}
+    {% set apagado = r.status in ['Aguardando', 'Pendente'] %}
+    <tr class="{{ 'grupo-par' if ns.grupo % 2 == 0 }} {{ 'continuacao' if r.periodo == 2 }}"
+        data-status="{{ r.status }}" data-busca="{{ r.nome }}">
+      <td class="cel-nome">
+        {% if r.periodo == 1 %}
+        {{ link_funcionario(r.funcionario_id, r.nome, secao='ferias') }}
+        {% else %}
+        <span class="continuacao-nome">{{ link_funcionario(r.funcionario_id, r.nome, secao='ferias', vazio_avatar=true) }}</span>
+        {% endif %}
+      </td>
+      <td class="num {{ 'so-tabela' if r.periodo != 1 }}" data-rotulo="Dias restantes">
+        {%- if r.periodo == 1 %}{% set s = saldos.get(r.funcionario_id) %}{% if s %}
+        <a href="{{ url_for('funcionarios.perfil', fid=r.funcionario_id, _anchor='ferias') }}" class="link-numero {{ 'saldo-negativo' if s.disponivel < 0 }}"
+           title="{{ s.agendado }} agendado(s) · {{ s.disponivel }} disponível(is)">{{ s.restantes }}</a>{% endif %}{% endif -%}
+      </td>
+      <td data-rotulo="Período">{{ r.periodo }}º{% if r.datas_manuais %} <span class="selo editada" title="Datas editadas à mão: não são recalculadas automaticamente">editada</span>{% endif %}</td>
+      <td class="sem-quebra {{ 'apagado' if apagado }}" data-rotulo="Início">{{ fmt(r.inicio) }}</td>
+      <td class="sem-quebra {{ 'apagado' if apagado }}" data-rotulo="Fim">{{ fmt(r.fim) }}</td>
+      <td class="num {{ 'apagado' if apagado }}" data-rotulo="Dias">{{ dias_ferias(r.inicio, r.fim) }}</td>
+      <td class="sem-quebra" data-rotulo="Status">
+        {% if usuario.admin %}
+        <form method="post" action="{{ url_for('ferias.mudar_status', feid=r.id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <select name="status" data-auto-enviar class="select-status status-{{ r.status|lower }}"
+                  aria-label="Status das férias de {{ r.nome }} ({{ r.periodo }}º período)">
+            {% for s in status %}<option {{ 'selected' if s == r.status }}>{{ s }}</option>{% endfor %}
+          </select>
+        </form>
+        {% else %}
+        <span class="selo status-{{ r.status|lower }}">{{ r.status }}</span>
+        {% endif %}
+      </td>
+      <td class="sem-quebra {{ 'so-tabela' if r.periodo != 1 }}" data-rotulo="Deseja os 15 dias">
+        {% if r.periodo == 1 and usuario.admin %}
+        <form method="post" action="{{ url_for('ferias.quinze_dias', fid=r.funcionario_id) }}">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="dividir" value="{{ '0' if r.funcionario_id in divididos else '1' }}">
+          <label class="interruptor">
+            <input type="checkbox" {{ 'checked' if r.funcionario_id in divididos }} data-auto-enviar
+                   aria-label="{{ r.nome }} deseja os 15 dias">
+            <span class="interruptor-trilho" aria-hidden="true"></span>
+            <span class="interruptor-texto">{{ 'Sim' if r.funcionario_id in divididos else 'Não' }}</span>
+          </label>
+        </form>
+        {% elif r.periodo == 1 %}
+          {% if r.funcionario_id in divididos %}<span class="sim-nao sim" aria-label="Sim">✓</span>
+          {% else %}<span class="sim-nao" aria-label="Não">—</span>{% endif %}
+        {% endif %}
+      </td>
+      {% if usuario.admin %}
+      <td class="acoes"><a href="{{ url_for('ferias.editar', feid=r.id) }}" class="acao">{{ icone("pencil") }}Editar</a></td>
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="vazio sem-resultado" id="sem-resultado" hidden>{{ icone("search") }}Nenhum período encontrado com esse filtro.</p>
+</div>
+{% else %}
+<div class="cartao estado-vazio">
+  {{ icone("sun") }}
+  <p>Nenhum funcionário ativo cadastrado. As férias aparecem aqui sozinhas quando alguém é cadastrado.</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% from "_funcionario.html" import link_funcionario %}
+{% block titulo %}Consulta{% endblock %}
+{% block conteudo %}
+{% set n_pendentes = status_ferias.get('Pendente', 0) %}
+{% set n_aguardando = status_ferias.get('Aguardando', 0) %}
+{% set lista_pendentes = lista_ferias | selectattr('status', 'equalto', 'Pendente') | list %}
+{% set lista_aguardando = lista_ferias | selectattr('status', 'equalto', 'Aguardando') | list %}
+{% macro vazio(texto) %}<p class="vazio">{{ icone("inbox") }}{{ texto }}</p>{% endmacro %}
+{% macro plural(n, um, varios) %}{{ n }} {{ um if n == 1 else varios }}{% endmacro %}
+
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Consulta</h1>
+    <p class="subtitulo">{{ nome_organizacao }}</p>
+  </div>
+  <div class="botoes">
+    <a class="botao" href="{{ url_for('consulta.exportar_pdf') }}">{{ icone("file-down") }}Exportar PDF</a>
+  </div>
+</div>
+
+{# ---------- Indicadores ---------- #}
+<section class="kpis" aria-label="Indicadores">
+  <div class="kpi ativos principal {{ 'zero' if not ativos }}">
+    <div class="kpi-topo"><span class="kpi-rotulo">Ativos</span><span class="kpi-icone">{{ icone("user-check") }}</span></div>
+    <span class="kpi-valor">{{ ativos }}</span>
+    <span class="kpi-rodape">de {{ plural(total, 'cadastrado', 'cadastrados') }}</span>
+  </div>
+
+  <div class="kpi inativos {{ 'zero' if not inativos }}">
+    <div class="kpi-topo"><span class="kpi-rotulo">Inativos</span><span class="kpi-icone">{{ icone("user-x") }}</span></div>
+    <span class="kpi-valor">{{ inativos }}</span>
+    <span class="kpi-rodape">contratos encerrados ou suspensos</span>
+  </div>
+
+  <div class="kpi contratos {{ 'alerta' if vencendo else 'zero' }}">
+    <div class="kpi-topo"><span class="kpi-rotulo">Contratos vencem em {{ dias_aviso }} dias</span><span class="kpi-icone">{{ icone("hourglass") }}</span></div>
+    <span class="kpi-valor">{{ vencendo|length }}</span>
+    <span class="kpi-rodape">
+      {% if vencendo %}<span class="selo-alerta">Atenção</span>
+        próximo: {{ vencendo[0].nome.split(' ')[0] }} em {{ fmt(vencendo[0].fim_contrato)[:5] }}
+      {% else %}nenhum contrato perto do fim{% endif %}
+    </span>
+  </div>
+
+  <div class="kpi ferias {{ 'alerta' if n_pendentes else 'zero' }}">
+    <div class="kpi-topo"><span class="kpi-rotulo">Férias pendentes</span><span class="kpi-icone">{{ icone("calendar-clock") }}</span></div>
+    <span class="kpi-valor">{{ n_pendentes }}</span>
+    <span class="kpi-rodape">
+      {% if n_pendentes %}<span class="selo-alerta">Atenção</span>{% endif %}
+      {{ plural(n_aguardando, 'aguardando', 'aguardando') }} 6 meses
+    </span>
+  </div>
+</section>
+
+{# ---------- Pendências e avisos ---------- #}
+<h2>Pendências e avisos</h2>
+<ul class="avisos">
+  {% if n_pendentes %}
+  <li class="laranja">{{ icone("calendar-clock") }}
+    <span><strong>{{ plural(n_pendentes, 'período de férias pendente', 'períodos de férias pendentes') }}</strong>:
+      já podem ser combinados e marcados como "Prevista". <a href="{{ url_for('ferias.lista') }}">Ver férias</a></span></li>
+  {% endif %}
+  {% if vencendo %}
+  <li class="laranja">{{ icone("hourglass") }}
+    <span><strong>{{ plural(vencendo|length, 'contrato vence', 'contratos vencem') }} em até {{ dias_aviso }} dias</strong>:
+      {% for f in vencendo %}{{ link_funcionario(f.id, f.nome, avatar=false, secao='contrato') }} ({{ fmt(f.fim_contrato) }}){{ ', ' if not loop.last else '.' }}{% endfor %}</span></li>
+  {% endif %}
+  {% if usuario.admin and pendentes %}
+  <li class="azul">{{ icone("bell") }}
+    <span><strong>{{ plural(pendentes, 'conta aguardando', 'contas aguardando') }} aprovação.</strong>
+      <a href="{{ url_for('usuarios.lista') }}">Ver usuários</a></span></li>
+  {% endif %}
+  {% if not (n_pendentes or vencendo or (usuario.admin and pendentes)) %}
+  <li class="ok">{{ icone("check-circle") }}<span>Nenhuma pendência no momento.</span></li>
+  {% endif %}
+</ul>
+
+{# ---------- Distribuição ---------- #}
+<h2>Distribuição da equipe ativa</h2>
+<div class="grade-2">
+  {% for titulo, ic, dados in [('Por setor', 'building', por_setor), ('Por cargo', 'briefcase', por_cargo)] %}
+  <div class="cartao">
+    <h3>{{ icone(ic) }}{{ titulo }}</h3>
+    {% if dados %}
+      {% set maior = dados[0][1] %}
+      {% for nome, qtd in dados %}
+        <div class="barra-linha">
+          <span class="barra-nome" title="{{ nome }}">{{ nome }}</span>
+          <span class="barra" role="img" aria-label="{{ nome }}: {{ qtd }}"><span data-largura="{{ (qtd / maior * 100)|round|int }}"></span></span>
+          <span class="barra-qtd">{{ qtd }}</span>
+        </div>
+      {% endfor %}
+    {% else %}{{ vazio("Sem dados.") }}{% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+{# ---------- Calendário de férias ---------- #}
+<h2>Calendário de férias</h2>
+<div class="legenda">
+  {% for s in status_lista %}<span class="selo status-{{ s|lower }}">{{ s }} <strong>{{ status_ferias.get(s, 0) }}</strong></span>{% endfor %}
+  <span class="dica">Quanto mais escuro o mês, mais períodos de férias.</span>
+</div>
+<div class="calendario">
+  {% for m in meses %}
+  {% set n = m.itens|length %}
+  {% set intensidade = 0 if n == 0 else 1 if n == 1 else 2 if n == 2 else 3 if n <= 4 else 4 %}
+  <section class="mes int-{{ intensidade }} {{ 'atual' if loop.first }}" aria-label="{{ m.nome }}">
+    <div class="mes-cabecalho">
+      <h3>{{ m.nome }}{% if loop.first %}<span class="mes-atual-rotulo">Mês atual</span>{% endif %}</h3>
+      <span class="mes-qtd">{{ plural(n, 'período', 'períodos') if n else '—' }}</span>
+    </div>
+    <div class="mes-corpo">
+      {% if m.itens %}
+      <ul>
+        {% for r in m.itens %}
+        <li><span class="ponto status-{{ r.status|lower }}" title="{{ r.status }}"></span>
+          <span>{{ link_funcionario(r.funcionario_id, r.nome, avatar=false, secao='ferias') }}{% if r.periodo == 2 %} (2º){% endif %}</span>
+          <span class="datas">{{ fmt(r.inicio)[:5] }} – {{ fmt(r.fim)[:5] }}</span></li>
+        {% endfor %}
+      </ul>
+      {% else %}{{ vazio("Ninguém de férias") }}{% endif %}
+    </div>
+  </section>
+  {% endfor %}
+</div>
+
+{# ---------- Resumo de pendências ---------- #}
+<h2>Resumo de pendências</h2>
+<div class="grade-3">
+  <div class="cartao resumo">
+    <h3>Férias pendentes <span class="resumo-qtd">{{ lista_pendentes|length }}</span></h3>
+    {% if lista_pendentes %}
+    <ul>{% for r in lista_pendentes %}
+      <li><span class="ponto status-pendente"></span>{{ link_funcionario(r.funcionario_id, r.nome, avatar=false, secao='ferias') }} ({{ r.periodo }}º)
+        <span class="datas">{{ fmt(r.inicio)[:5] }} – {{ fmt(r.fim)[:5] }}</span></li>{% endfor %}
+    </ul>
+    {% else %}{{ vazio("Nenhuma férias pendente.") }}{% endif %}
+  </div>
+
+  <div class="cartao resumo amarelo">
+    <h3>Aguardando 6 meses <span class="resumo-qtd">{{ lista_aguardando|length }}</span></h3>
+    {% if lista_aguardando %}
+    <ul>{% for r in lista_aguardando %}
+      <li><span class="ponto status-aguardando"></span>{{ link_funcionario(r.funcionario_id, r.nome, avatar=false, secao='ferias') }} ({{ r.periodo }}º)
+        <span class="datas">{{ fmt(r.inicio)[:5] }} – {{ fmt(r.fim)[:5] }}</span></li>{% endfor %}
+    </ul>
+    {% else %}{{ vazio("Ninguém aguardando.") }}{% endif %}
+  </div>
+
+  <div class="cartao resumo">
+    <h3>Contratos a vencer <span class="resumo-qtd">{{ vencendo|length }}</span></h3>
+    {% if vencendo %}
+    <ul>{% for f in vencendo %}
+      {% set faltam = dias(hoje, f.fim_contrato) %}
+      <li><span class="ponto status-pendente"></span>{{ link_funcionario(f.id, f.nome, avatar=false, secao='contrato') }}
+        <span class="datas">{{ fmt(f.fim_contrato) }} · {{ 'vence hoje' if faltam == 0 else 'em ' ~ plural(faltam, 'dia', 'dias') }}
+          {%- if usuario.admin %} · <a href="{{ url_for('funcionarios.renovar', fid=f.id) }}">Renovar</a>{% endif %}</span></li>{% endfor %}
+    </ul>
+    {% else %}{{ vazio("Nenhum contrato vence nos próximos " ~ dias_aviso ~ " dias.") }}{% endif %}
+  </div>
+</div>
+{% endblock %}

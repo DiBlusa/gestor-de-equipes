@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Minha conta{% endblock %}
+{% block conteudo %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Minha conta · {{ 'Criar senha' if not usuario.tem_senha else 'Alterar senha' }}</h1>
+    <p class="subtitulo">{{ usuario.nome }}</p>
+  </div>
+</div>
+{% if principal %}
+<div class="cartao formulario">
+  <p class="nota">{{ icone("info") }}<span>A senha do <strong>administrador principal</strong> fica no arquivo <code>.env</code> do servidor.
+    Para trocá-la, rode <code>python gerar_hash.py</code> no servidor, atualize o <code>ADMIN_PASSWORD_HASH</code> e recarregue o site.</span></p>
+</div>
+{% else %}
+{% if usuario.precisa_trocar %}
+<div class="aviso" role="status">{{ icone("lock") }}Você entrou com uma senha temporária. Crie uma senha nova para continuar.</div>
+{% endif %}
+<form method="post" class="cartao formulario">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <fieldset>
+    <legend>{{ icone("key") }}{{ 'Criar senha' if not usuario.tem_senha else 'Nova senha' }}</legend>
+    {% if usuario.tem_senha %}
+    <label>Senha atual <input name="atual" type="password" autocomplete="current-password" maxlength="512" required autofocus></label>
+    {% else %}
+    <p class="nota">{{ icone("info") }}<span>Sua conta entra pelo Google. Se quiser, crie também uma senha para entrar com e-mail.</span></p>
+    {% endif %}
+    <div class="linha">
+      <label>Nova senha <input name="nova" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+      <label>Confirmar nova senha <input name="confirmacao" type="password" minlength="8" maxlength="128" autocomplete="new-password" required></label>
+    </div>
+    <p class="dica">Mínimo de 8 caracteres. Senhas muito comuns (como "12345678" ou "senha123") não são aceitas.
+      Ao trocar, as suas outras sessões abertas são encerradas.</p>
+  </fieldset>
+  <div class="botoes">
+    {% if not usuario.precisa_trocar %}<a href="{{ url_for('consulta.painel') }}" class="botao secundario">Cancelar</a>{% endif %}
+    <button class="botao">Salvar senha</button>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

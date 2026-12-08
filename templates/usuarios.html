@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Usuários{% endblock %}
+{% block conteudo %}
+{% set sem_acesso = lista | rejectattr('aprovado') | list %}
+{% set com_acesso = lista | selectattr('aprovado') | list %}
+{% macro entrada(u) %}
+  {% if u.senha_hash %}<span class="selo cinza-claro" title="Entra com login e senha">{{ icone("key") }}Senha</span>{% endif %}
+  {% if u.google_id %}<span class="selo cinza-claro" title="Entra com a conta Google">{{ icone("globe") }}Google</span>{% endif %}
+{% endmacro %}
+{% macro acao(u, nome, rotulo, classe, confirmar) %}
+  <form method="post" action="{{ url_for('usuarios.acao', uid=u.id, acao=nome) }}" class="inline"
+        data-confirmar="{{ confirmar ~ ': ' ~ u.nome ~ '?' }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button class="botao pequeno {{ classe }}" title="{{ confirmar }}">{{ rotulo }}</button>
+  </form>
+{% endmacro %}
+
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Usuários</h1>
+    <p class="subtitulo">{{ com_acesso|length + 1 }} contas com acesso
+      {%- if solicitacoes %} · {{ solicitacoes|length }} {{ 'pedido' if solicitacoes|length == 1 else 'pedidos' }} de senha{% endif %}</p>
+  </div>
+  <div class="botoes">
+    {% if backup_disponivel %}
+    <a class="botao secundario" href="{{ url_for('usuarios.backup') }}"
+       title="Baixa uma cópia completa do banco de dados (dados.db)">{{ icone("download") }}Baixar backup</a>
+    {% endif %}
+    <a class="botao" href="{{ url_for('usuarios.novo') }}">{{ icone("user-plus") }}Novo usuário</a>
+  </div>
+</div>
+
+{% if resultado %}
+{# Senha temporária: aparece UMA vez, só nesta resposta (não fica salva em lugar nenhum). #}
+<section class="senha-resultado" role="alert" aria-live="assertive">
+  <div>
+    <h2>{{ 'Conta criada para ' if resultado.novo else 'Senha redefinida para ' }}{{ resultado.nome }}</h2>
+    <p>Login: <strong><code>{{ resultado.login }}</code></strong></p>
+    <p>Senha temporária (anote ou copie agora: <strong>ela não será mostrada de novo</strong>).
+       No primeiro acesso, a pessoa vai precisar criar uma senha nova.</p>
+  </div>
+  <div class="senha-caixa">
+    <code id="senha-temporaria">{{ resultado.senha }}</code>
+    <button type="button" class="botao" data-copiar="#senha-temporaria">{{ icone("copy") }}Copiar</button>
+  </div>
+</section>
+{% endif %}
+
+<p class="nota">{{ icone("info") }}<span>Só administradores criam contas. Toda conta nova recebe uma
+  <strong>senha temporária</strong> e precisa trocá-la no primeiro acesso. Promova a administrador apenas quem precisa alterar dados.</span></p>
+
+{# ---------- Pedidos de "Esqueci minha senha" ---------- #}
+{% if solicitacoes %}
+<h2>Pedidos de redefinição de senha <span class="contagem">{{ solicitacoes|length }}</span></h2>
+<div class="lista-cartoes">
+  {% for s in solicitacoes %}
+  <div class="cartao-linha pendente">
+    <span class="avatar" aria-hidden="true">{{ s.nome|iniciais }}</span>
+    <div class="cartao-linha-texto">
+      <strong>{{ s.nome }}</strong>
+      <span>{{ s.login }} · {{ s.email }}</span>
+      <span class="cartao-linha-meta"><span>Pedido em {{ quando(s.criado_em) }}</span></span>
+    </div>
+    <div class="cartao-linha-acoes">
+      <a class="botao pequeno" href="{{ url_for('usuarios.redefinir_senha', uid=s.usuario_id) }}">Redefinir senha</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{# ---------- Contas sem acesso (bloqueadas ou antigas aguardando) ---------- #}
+{% if sem_acesso %}
+<h2>Sem acesso <span class="contagem">{{ sem_acesso|length }}</span></h2>
+<div class="lista-cartoes">
+  {% for u in sem_acesso %}
+  <div class="cartao-linha pendente">
+    <span class="avatar" aria-hidden="true">{{ u.nome|iniciais }}</span>
+    <div class="cartao-linha-texto">
+      <strong>{{ u.nome }}</strong>
+      <span>{{ u.login }} · {{ u.email }}{% if u.cargo %} · {{ u.cargo }}{% endif %}</span>
+      <span class="cartao-linha-meta">{{ entrada(u) }}<span>Criada em {{ fmt(u.criado_em) }}</span></span>
+    </div>
+    <div class="cartao-linha-acoes">
+      {{ acao(u, 'aprovar', 'Liberar acesso', '', 'Liberar o acesso de') }}
+      {{ acao(u, 'excluir', 'Excluir', 'perigo', 'Excluir a conta de') }}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{# ---------- Contas com acesso ---------- #}
+<h2>Contas com acesso</h2>
+<div class="tabela-rolagem">
+<table>
+  <thead><tr><th>Usuário</th><th>Cargo</th><th>Nível</th><th>Situação</th><th><span class="visualmente-oculto">Ações</span></th></tr></thead>
+  <tbody>
+    <tr class="linha-principal">
+      <td><span class="pessoa"><span class="avatar principal" aria-hidden="true">{{ icone("shield") }}</span>
+        <span class="pessoa-texto"><strong>{{ admin_user }}{% if usuario.principal %} <span class="voce">(você)</span>{% endif %}</strong>
+        <small>Definido no arquivo .env</small></span></span></td>
+      <td>Administrador principal</td>
+      <td><span class="selo nivel-admin">Administrador</span></td>
+      <td>—</td>
+      <td class="acoes apagado" title="O administrador principal não pode ser bloqueado, rebaixado nem excluído">Protegido</td>
+    </tr>
+  {% for u in com_acesso %}
+    {% set eu = u.id == usuario.id %}
+    <tr>
+      <td><span class="pessoa"><span class="avatar" aria-hidden="true">{{ u.nome|iniciais }}</span>
+        <span class="pessoa-texto"><strong>{{ u.nome }}{% if eu %} <span class="voce">(você)</span>{% endif %}</strong>
+        <small>Login: <strong>{{ u.login }}</strong> · {{ u.email }}</small><span class="entradas">{{ entrada(u) }}</span></span></span></td>
+      <td>{{ u.cargo or '—' }}</td>
+      <td><span class="selo {{ 'nivel-admin' if u.admin else 'nivel-vis' }}">{{ 'Administrador' if u.admin else 'Visualizador' }}</span></td>
+      <td>
+        {% if u.bloqueado_ate %}<span class="selo amarelo" title="Bloqueado por tentativas de senha erradas">{{ icone("lock") }}Bloqueado por tentativas</span>
+        {% elif u.precisa_trocar_senha %}<span class="selo cinza-claro" title="Ainda não trocou a senha temporária">Troca de senha pendente</span>
+        {% else %}<span class="apagado">Normal</span>{% endif %}
+      </td>
+      <td class="acoes">
+        {% if eu %}<a class="apagado" href="{{ url_for('acesso.minha_senha') }}">Sua conta</a>
+        {% else %}
+          <a class="botao pequeno secundario" href="{{ url_for('usuarios.redefinir_senha', uid=u.id) }}">Redefinir senha</a>
+          {% if u.bloqueado_ate %}{{ acao(u, 'desbloquear', 'Desbloquear', 'secundario', 'Desbloquear as tentativas de') }}{% endif %}
+          <details class="mais-acoes">
+            <summary class="botao pequeno secundario">Mais</summary>
+            <div class="mais-acoes-lista">
+              {% if u.admin %}{{ acao(u, 'rebaixar', 'Rebaixar a visualizador', 'secundario', 'Rebaixar a visualizador') }}
+              {% else %}{{ acao(u, 'promover', 'Promover a administrador', 'secundario', 'Promover a administrador') }}{% endif %}
+              {{ acao(u, 'bloquear', 'Bloquear acesso', 'perigo', 'Bloquear o acesso de') }}
+              {{ acao(u, 'excluir', 'Excluir conta', 'perigo', 'Excluir a conta de') }}
+            </div>
+          </details>
+        {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% if not lista %}
+<p class="vazio estado-dica">{{ icone("user-plus") }}Nenhuma conta criada ainda. Use "Novo usuário".</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Horário de {{ f.nome }}{% endblock %}
+{% block conteudo %}
+{% set do_perfil = request.values.get('voltar') == 'perfil' %}
+{% set url_voltar = url_for('funcionarios.perfil', fid=f.id, _anchor='horario') if do_perfil else url_for('horarios.lista') %}
+<a class="voltar" href="{{ url_voltar }}">{{ icone("arrow-left") }}{{ 'Perfil' if do_perfil else 'Horários' }}</a>
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Horário de {{ f.nome }}</h1>
+    <p class="subtitulo">{{ f.cargo or 'Sem cargo' }} · {{ f.setor or 'Sem setor' }} · deixe em branco os dias sem expediente · <a href="{{ url_for('funcionarios.perfil', fid=f.id) }}">Ver perfil</a></p>
+  </div>
+</div>
+
+{% if vinculo is none %}
+<ul class="avisos"><li class="alerta">{{ icone("alert") }}<span>O cargo "{{ f.cargo or '' }}" não está na lista (Estagiário, PSS ou Contratado).
+  <a href="{{ url_for('funcionarios.editar', fid=f.id) }}">Corrija o cadastro</a> para poder salvar o horário.</span></li></ul>
+{% endif %}
+
+{#- Um <tbody class="dia"> por dia: a linha dos campos e, logo abaixo, a linha de erro daquele dia.
+    Os name="<campo>_<dia>" são lidos pelo servidor (rotas/horarios.py) e pelo app.js. -#}
+<form method="post" class="cartao formulario formulario-largo" id="form-horario"
+      data-vinculo="{{ vinculo or '' }}" data-desconta="{{ '1' if rh.DESCONTA_ALMOCO.get(vinculo) else '0' }}"
+      data-almoco="{{ rh.ALMOCO_ESTAGIO_MIN if vinculo == 'Estágio' else rh.ALMOCO_PSS_CARGO_MIN }}"
+      data-meio-periodo="{{ rh.LIMITE_MEIO_PERIODO_ESTAGIO_H * 60 }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if do_perfil %}<input type="hidden" name="voltar" value="perfil">{% endif %}
+  <fieldset>
+    <legend>{{ icone("clock") }}Semana</legend>
+    {% include "_form_horario.html" %}
+  </fieldset>
+
+  <div class="botoes">
+    <button type="button" class="botao secundario empurra-esquerda" id="copiar-segunda">{{ icone("copy") }}Copiar segunda para todos</button>
+    <a href="{{ url_voltar }}" class="botao secundario">Cancelar</a>
+    <button class="botao">Salvar</button>
+  </div>
+</form>
+{% endblock %}

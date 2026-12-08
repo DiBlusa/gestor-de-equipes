@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 120" width="480" height="120">
+  <rect x="4" y="4" width="112" height="112" rx="24" fill="#5B3FA8"/>
+  <rect x="37" y="30" width="14" height="60" fill="#FFFFFF"/>
+  <rect x="37" y="30" width="46" height="14" fill="#FFFFFF"/>
+  <rect x="37" y="53" width="36" height="14" fill="#FFFFFF"/>
+  <rect x="37" y="76" width="46" height="14" fill="#FFFFFF"/>
+  <text x="140" y="74" font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="66"
+        font-weight="700" fill="#2A1F4D">Ephen</text>
+  <text x="142" y="104" font-family="Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="20"
+        fill="#5B6B85">Gerenciador de Funcionários</text>
+</svg>

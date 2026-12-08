@@ -1,0 +1,22 @@
+{#- Histórico de renovações de um funcionário. Uso: {% include "_renovacoes.html" %} (precisa de "renovacoes"). -#}
+{% from "_icones.html" import icone %}
+{% if renovacoes %}
+<fieldset>
+  <legend>{{ icone("refresh") }}Renovações ({{ renovacoes|length }})</legend>
+  <div class="tabela-rolagem">
+  <table>
+    <thead><tr><th>Contrato anterior</th><th>Novo contrato</th><th>Férias</th><th>Renovado em</th></tr></thead>
+    <tbody>
+    {% for r in renovacoes %}
+      <tr>
+        <td>{{ fmt(r.inicio_anterior) }} a {{ fmt(r.fim_anterior) }}</td>
+        <td>{{ fmt(r.inicio_novo) }} a {{ fmt(r.fim_novo) }}</td>
+        <td>{{ 'Passaram para o novo contrato' if r.ferias_transferidas else 'Já tiradas; ciclo novo' }}</td>
+        <td>{{ quando(r.criado_em) }}{% if r.autor %} · {{ r.autor }}{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</fieldset>
+{% endif %}

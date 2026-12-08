@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% from "_botao_google.html" import botao_google %}
+{% block titulo %}Entrar{% endblock %}
+{% block conteudo %}
+<div class="tela-acesso">
+  <div class="cartao login">
+    <img class="login-logo" src="{{ url_for('static', filename='img/logo.svg') }}" alt="Ephen" width="480" height="120">
+    <h1>Entrar</h1>
+    <p class="subtitulo">Gerenciador de Funcionários</p>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Login <input name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="Login" required autofocus></label>
+      <label>Senha <input name="senha" type="password" autocomplete="current-password" maxlength="512" placeholder="********" required></label>
+      <button class="botao largo">{{ icone("log-in") }}Entrar</button>
+    </form>
+    {% if google_ativo %}{{ botao_google("Entrar com Google") }}{% endif %}
+    <p class="rodape-login"><a href="{{ url_for('acesso.esqueci_senha') }}">Esqueci minha senha</a></p>
+    <p class="rodape-login dica">Não tem conta? Peça a um administrador.</p>
+  </div>
+  <p class="rodape-acesso">{{ nome_organizacao }}</p>
+</div>
+{% endblock %}

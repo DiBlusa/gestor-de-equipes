@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% from "_funcionario.html" import link_funcionario %}
+{% block titulo %}Auditoria{% endblock %}
+{% block classe_main %} class="container-largo"{% endblock %}
+{% block conteudo %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Auditoria</h1>
+    <p class="subtitulo">Quem fez o quê, quando (horário de Brasília) e de onde. Mostra os 500 eventos mais recentes do filtro.</p>
+  </div>
+</div>
+<form method="get" class="cartao filtros-auditoria">
+  <label>De <input type="date" name="de" value="{{ filtro.de.isoformat() if filtro.de }}"></label>
+  <label>Até <input type="date" name="ate" value="{{ filtro.ate.isoformat() if filtro.ate }}"></label>
+  <label>Usuário
+    <select name="usuario">
+      <option value="">Todos</option>
+      <option value="principal" {{ 'selected' if filtro.usuario == 'principal' }}>Admin principal</option>
+      {% for u in usuarios %}<option value="{{ u.id }}" {{ 'selected' if filtro.usuario == u.id|string }}>{{ u.nome }}</option>{% endfor %}
+    </select>
+  </label>
+  <div class="botoes"><a class="botao secundario" href="{{ url_for('auditoria.lista') }}">Limpar</a><button class="botao">Filtrar</button></div>
+</form>
+{% if eventos %}
+<div class="tabela-rolagem">
+<table class="tabela-larga tabela-cartoes tabela-auditoria">
+  <thead><tr><th class="col-quando">Quando</th><th>Quem</th><th>Ação</th><th>Sobre</th><th class="col-detalhe">Detalhe</th><th class="col-ip">IP</th></tr></thead>
+  <tbody>
+  {% for e in eventos %}
+    <tr>
+      <td class="cel-nome sem-quebra">{{ quando(e.criado_em) }}</td>
+      <td data-rotulo="Quem">{{ e.autor_nome }}</td>
+      <td data-rotulo="Ação">{{ e.acao_nome }}</td>
+      <td data-rotulo="Sobre">{% if e.alvo_funcionario %}{{ link_funcionario(e.alvo_funcionario, e.alvo_nome, avatar=false) }}{% else %}{{ e.alvo_nome or '—' }}{% endif %}</td>
+      <td class="apagado {{ 'so-tabela' if not e.detalhe }}" data-rotulo="Detalhe">{{ e.detalhe or '' }}</td>
+      <td class="apagado sem-quebra {{ 'so-tabela' if not e.ip }}" data-rotulo="IP">{{ e.ip or '' }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<div class="cartao estado-vazio">{{ icone("list") }}<p>Nenhum evento neste filtro.</p></div>
+{% endif %}
+{% endblock %}

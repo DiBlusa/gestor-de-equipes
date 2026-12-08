@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Redefinir senha{% endblock %}
+{% block conteudo %}
+<a class="voltar" href="{{ url_for('usuarios.lista') }}">{{ icone("arrow-left") }}Usuários</a>
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Redefinir a senha de {{ u.nome }}?</h1>
+    <p class="subtitulo">Login: {{ u.login }} · {{ u.email }}</p>
+  </div>
+</div>
+<form method="post" class="cartao formulario" autocomplete="off">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <p class="nota">{{ icone("info") }}<span>A senha atual deixa de funcionar, <strong>todas as sessões abertas dessa pessoa são encerradas</strong>
+    e ela vai precisar criar uma senha nova no próximo acesso.</span></p>
+  <label>Senha temporária (opcional: deixe em branco para gerar uma forte automaticamente)
+    <input name="senha_manual" type="password" minlength="8" maxlength="128" autocomplete="new-password"></label>
+  <div class="botoes">
+    <a href="{{ url_for('usuarios.lista') }}" class="botao secundario">Cancelar</a>
+    <button class="botao">{{ icone("key") }}Redefinir senha</button>
+  </div>
+</form>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% from "_ajustes.html" import semana_cartoes, botoes_pedido, modal_recusa %}
+{% block titulo %}Pedido #{{ p.id }}{% endblock %}
+{% block conteudo %}
+<a class="voltar" href="{{ url_for('ajustes.tela', _anchor='pedidos') }}">{{ icone("arrow-left") }}Ajustar horário</a>
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Pedido #{{ p.id }} · {{ p.tipo_nome }}</h1>
+    <p class="subtitulo"><span class="selo pedido-{{ p.status|lower }}">{{ p.status_nome }}</span></p>
+  </div>
+  {{ botoes_pedido(p, usuario, chave, csrf) }}
+</div>
+
+<section class="cartao detalhe-pedido">
+  <p class="resumo-ajuste">{{ p.resumo_txt }}</p>
+  <dl class="dados-pedido">
+    <div><dt>Motivo</dt><dd>{{ p.motivo }}</dd></div>
+    <div><dt>Pedido por</dt><dd>{{ p.criado_por_nome or '—' }} · {{ quando(p.criado_em) }}</dd></div>
+    {% if p.status != 'PENDENTE' %}
+    <div><dt>{{ 'Cancelado' if p.status == 'CANCELADO' else 'Decidido' }} por</dt>
+      <dd>{{ p.decidido_por_nome or '—' }} · {{ quando(p.decidido_em) }}</dd></div>
+    {% endif %}
+    {% if p.status == 'RECUSADO' %}
+    <div><dt>Motivo da recusa</dt><dd>{{ p.motivo_recusa or 'Sem motivo informado' }}</dd></div>
+    {% endif %}
+  </dl>
+</section>
+
+{% for gr in grades %}
+<h2>{{ gr.nome }}</h2>
+<div class="antes-depois">
+  {{ semana_cartoes(gr.antes, 'Antes') }}
+  {{ semana_cartoes(gr.depois, 'Depois') }}
+</div>
+{% endfor %}
+
+{% if usuario.admin and p.status == 'PENDENTE' %}
+{# Sem JavaScript, "Recusar" chega aqui. Com JavaScript, o app.js abre a janela e esconde este bloco. #}
+<section class="cartao formulario" id="recusar" data-recusa-pagina>
+  <h2>Recusar pedido</h2>
+  <form method="post" action="{{ url_for('ajustes.recusar', aid=p.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Motivo da recusa (opcional)<textarea name="motivo_recusa" rows="3" maxlength="300"></textarea></label>
+    <div class="botoes"><button class="botao perigo">Confirmar recusa</button></div>
+  </form>
+</section>
+{{ modal_recusa(csrf) }}
+{% endif %}
+{% endblock %}

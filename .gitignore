@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+# Banco de dados e arquivos do modo WAL (dados pessoais: nunca no GitHub)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+# Backups e logs (podem conter dados pessoais / endereços IP)
+backups/
+logs/
+*.log
+# Segredos
+.env
+env.yaml

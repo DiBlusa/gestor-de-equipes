@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% from "_funcionario.html" import link_funcionario %}
+{% block titulo %}Horários{% endblock %}
+{% block classe_main %} class="container-largo"{% endblock %}
+{% block conteudo %}
+
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Horários</h1>
+    <p class="subtitulo">{{ funcs|length }} {{ 'funcionário ativo' if funcs|length == 1 else 'funcionários ativos' }} · segunda a sexta</p>
+  </div>
+  <div class="botoes">
+    <a class="botao secundario" href="{{ url_for('horarios.exportar_pdf') }}">{{ icone("file-down") }}Exportar PDF</a>
+    {% if funcs and usuario.admin %}
+    <form method="get" class="inline grupo-alterar" data-navegar="{{ url_for('horarios.lista') }}/">
+      <label class="visualmente-oculto" for="fid">Funcionário</label>
+      <select name="fid" id="fid">{% for f in funcs %}<option value="{{ f.id }}">{{ f.nome }}</option>{% endfor %}</select>
+      <button class="botao">{{ icone("clock") }}Alterar horário</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if alertas %}
+<ul class="avisos alertas-cobertura" aria-label="Alertas de cobertura do atendimento">
+  {% for dia, msg in alertas %}
+  <li class="alerta">{{ icone("alert") }}<span>{{ msg }} <a href="{{ url_for('horarios.escala', dia=dia) }}">Ver escala</a></span></li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+{% if funcs %}
+<nav class="filtros escala-dias" aria-label="Escala de almoço por dia">
+  <span class="dica">Escala de almoço:</span>
+  {% for d in dias_semana %}<a class="chip" href="{{ url_for('horarios.escala', dia=loop.index0) }}">{{ d }}</a>{% endfor %}
+</nav>
+
+<div class="barra-ferramentas">
+  <p class="dica" id="hoje-rotulo"></p>
+  <label class="busca">
+    <span class="visualmente-oculto">Buscar</span>
+    {{ icone("search") }}
+    <input type="search" id="busca" data-busca="#tabela-horarios" placeholder="Buscar por nome ou setor" autocomplete="off" maxlength="80">
+  </label>
+</div>
+
+<div class="tabela-rolagem">
+<table id="tabela-horarios" class="tabela-horarios tabela-larga tabela-cartoes">
+  <thead><tr>
+    <th class="col-nome">Nome</th>
+    {% for d in dias_semana %}<th class="dia-col" data-dia="{{ loop.index0 }}">{{ d }}</th>{% endfor %}
+    <th class="num col-total">Carga semanal</th>
+    {% if usuario.admin %}<th class="col-editar"><span class="visualmente-oculto">Ações</span></th>{% endif %}
+  </tr></thead>
+  <tbody>
+  {% for f in funcs %}
+    <tr>
+      <td class="cel-nome">{{ link_funcionario(f.id, f.nome, extra=f.setor or 'Sem setor', secao='horario') }}</td>
+      {% for i in range(dias_semana|length) %}
+        {% set h = grade.get(f.id, {}).get(i) %}
+        <td class="dia-col" data-dia="{{ i }}" data-rotulo="{{ dias_semana[i] }}">
+          {% if h %}
+            <span class="horario">{{ h.entrada or '?' }}<span class="horario-sep">–</span>{{ h.saida or '?' }}</span>
+            {% if h.almoco_inicio %}<small class="almoco">almoço {{ h.almoco_inicio }}–{{ h.almoco_fim }}</small>
+            {% elif i in sem_almoco.get(f.id, []) %}<small class="almoco falta">almoço não informado</small>{% endif %}
+          {% else %}<span class="sem-horario" aria-label="Sem expediente">—</span>{% endif %}
+        </td>
+      {% endfor %}
+      <td class="num total-semanal" data-rotulo="Carga semanal">{{ duracao(cargas[f.id]) if cargas[f.id] else '—' }}</td>
+      {% if usuario.admin %}
+      <td class="acoes"><a href="{{ url_for('horarios.editar', fid=f.id) }}" class="acao">{{ icone("pencil") }}Editar</a></td>
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+  <tfoot><tr>
+    <th scope="row">Pessoas no dia</th>
+    {% for i in range(dias_semana|length) %}
+      {% set conta = namespace(n=0) %}
+      {% for f in funcs %}{% if grade.get(f.id, {}).get(i) %}{% set conta.n = conta.n + 1 %}{% endif %}{% endfor %}
+      <td class="dia-col" data-dia="{{ i }}">{{ conta.n }}</td>
+    {% endfor %}
+    <td></td>{% if usuario.admin %}<td></td>{% endif %}
+  </tr></tfoot>
+</table>
+<p class="vazio sem-resultado" id="sem-resultado" hidden>{{ icone("search") }}Ninguém encontrado com essa busca.</p>
+</div>
+{% else %}
+<div class="cartao estado-vazio">
+  {{ icone("clock") }}
+  <p>Nenhum funcionário ativo cadastrado.</p>
+</div>
+{% endif %}
+{% endblock %}

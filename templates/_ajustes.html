@@ -1,0 +1,53 @@
+{#- Peças comuns da tela de ajuste de horário (ajustes.html e ajuste_detalhe.html).
+    semana_cartoes(semana, titulo): a semana (segunda a sexta) em cinco cartões de mesma largura.
+        O app.js desenha o mesmo formato na troca com colega (classes .semana-cartoes / .dia-cartao).
+    botoes_pedido(p, ...): Aprovar/Recusar (só admin) e Cancelar (só quem criou), em pedidos pendentes.
+    modal_recusa(csrf): a janela "Motivo da recusa (opcional)"; o app.js abre ao clicar em [data-recusar]. -#}
+
+{% macro semana_cartoes(semana, titulo=none) -%}
+<div class="semana-bloco">
+  {% if titulo %}<h3 class="semana-titulo">{{ titulo }}</h3>{% endif %}
+  <p class="saldo-mini {{ 'ok' if semana.fechada else 'falta' }}">{{ semana.texto }}</p>
+  <div class="semana-cartoes">
+    {% for d in semana.dias %}
+    <div class="dia-cartao {{ 'problema' if d.choque else 'mudou' if d.alterado else d.origem }}">
+      <span class="dia-cartao-nome">{{ d.rotulo }}</span>
+      <span class="dia-cartao-turnos">{% for t in d.turnos %}<span>{{ t.inicio }}–{{ t.fim }}</span>{% else %}<span class="folga">Folga</span>{% endfor %}</span>
+      <span class="dia-cartao-horas">{{ d.horas }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro botoes_pedido(p, usuario, chave, csrf) -%}
+{% if p.status == 'PENDENTE' %}
+<div class="botoes-pedido">
+  {% if usuario.admin %}
+  <form method="post" action="{{ url_for('ajustes.aprovar', aid=p.id) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="botao pequeno">Aprovar</button></form>
+  <a class="botao secundario pequeno" href="{{ url_for('ajustes.detalhe', aid=p.id) }}#recusar"
+     data-recusar="{{ url_for('ajustes.recusar', aid=p.id) }}" data-pedido="{{ p.id }}">Recusar</a>
+  {% endif %}
+  {% if p.criado_por == chave %}
+  <form method="post" action="{{ url_for('ajustes.cancelar', aid=p.id) }}" data-confirmar="Cancelar o pedido #{{ p.id }}?">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><button class="link perigo">Cancelar pedido</button></form>
+  {% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro modal_recusa(csrf) -%}
+<dialog id="modal-recusa" class="modal" aria-labelledby="modal-recusa-titulo">
+  <form method="post" action="">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <h2 id="modal-recusa-titulo">Recusar pedido <span data-recusa-numero></span></h2>
+    <label>Motivo da recusa (opcional)
+      <textarea name="motivo_recusa" rows="3" maxlength="300"></textarea></label>
+    <div class="botoes">
+      <button type="button" class="botao secundario" data-fechar-recusa>Cancelar</button>
+      <button class="botao perigo">Confirmar recusa</button>
+    </div>
+  </form>
+</dialog>
+{%- endmacro %}

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% from "_funcionario.html" import link_funcionario %}
+{% block titulo %}Escala de almoço · {{ nome_dia }}{% endblock %}
+{% block conteudo %}
+{% set editar = usuario.admin %}
+<a class="voltar" href="{{ url_for('horarios.lista') }}">{{ icone("arrow-left") }}Horários</a>
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Escala de almoço · {{ nome_dia }}</h1>
+    <p class="subtitulo">Janela de almoço: {{ rh.JANELA_ALMOCO[0] }} às {{ rh.JANELA_ALMOCO[1] }} · mínimo atendendo por setor:
+      {% for s, m in rh.MIN_ATENDENDO_POR_SETOR.items() %}{{ s }} {{ m }}{{ ', ' if not loop.last }}{% endfor %}</p>
+  </div>
+  {% if editar %}
+  <div class="botoes">
+    <a class="botao secundario" href="{{ url_for('horarios.sugerir', dia=dia) }}">{{ icone("refresh") }}Sugerir almoços</a>
+  </div>
+  {% endif %}
+</div>
+
+<nav class="filtros" aria-label="Dia da semana">
+  {% for d in dias_semana %}
+  <a href="{{ url_for('horarios.escala', dia=loop.index0) }}" class="chip {{ 'ativo' if loop.index0 == dia }}"
+     {% if loop.index0 == dia %}aria-current="page"{% endif %}>{{ d }}</a>
+  {% endfor %}
+</nav>
+
+{% if rascunho %}
+<ul class="avisos"><li class="azul">{{ icone("info") }}<span><strong>Rascunho:</strong> nada foi gravado ainda.
+  Ajuste o que quiser e clique em <strong>Salvar escala</strong>.</span></li></ul>
+{% endif %}
+{% if avisos or alertas or sem_setor %}
+<ul class="avisos">
+  {% for a in avisos %}<li class="amarelo">{{ icone("info") }}<span>{{ a }}</span></li>{% endfor %}
+  {% for a in alertas %}<li class="alerta">{{ icone("alert") }}<span>{{ a }}</span></li>{% endfor %}
+  {% for p in sem_setor %}<li class="amarelo">{{ icone("alert") }}<span>{{ p.nome }} está sem setor válido
+    ({{ p.setor or 'vazio' }}): não conta na cobertura, mas o almoço continua sendo conferido.</span></li>{% endfor %}
+</ul>
+{% endif %}
+
+{% macro linha(p) %}
+  {% set vinc = rh.vinculo(p.cargo) %}
+  {% set exigido = rh.almoco_exigido(vinc, p.entrada, p.saida) %}
+  <tr>
+    <th scope="row"><span class="pessoa-texto"><strong>{{ link_funcionario(p.id, p.nome, avatar=false, secao='horario') }}</strong>
+      <small>{{ p.cargo or 'Sem cargo' }} · {{ p.entrada }}–{{ p.saida }}</small></span></th>
+    <td class="almoco-campos">
+      {% if usuario.admin and exigido %}
+        <input type="time" name="almoco_inicio_{{ p.id }}" value="{{ p.almoco_inicio }}" aria-label="Almoço de {{ p.nome }}: início">
+        <input type="time" name="almoco_fim_{{ p.id }}" value="{{ p.almoco_fim }}" aria-label="Almoço de {{ p.nome }}: fim">
+        <small class="dica">{{ exigido }} min</small>
+      {% elif p.almoco_inicio %}{{ p.almoco_inicio }}–{{ p.almoco_fim }}
+      {% elif exigido %}<span class="almoco falta">não informado</span>
+      {% else %}<span class="dica">sem almoço</span>{% endif %}
+    </td>
+    {% for t in faixas %}
+      {% set m = rh.minutos(t) %}
+      {% if rh.almocando(p, m) %}<td class="faixa almocando" title="Almoçando">almoço</td>
+      {% elif rh.atendendo(p, m) %}<td class="faixa atendendo" title="Atendendo"></td>
+      {% else %}<td class="faixa fora" title="Fora do expediente">–</td>{% endif %}
+    {% endfor %}
+  </tr>
+{% endmacro %}
+
+{% set ns = namespace(alguem=false) %}
+{% for g in grupos %}{% if g.pessoas %}{% set ns.alguem = true %}{% endif %}{% endfor %}
+
+<form method="post" action="{{ url_for('horarios.salvar_escala', dia=dia) }}">
+  {% if editar %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endif %}
+  <div class="tabela-rolagem">
+  <table class="tabela-escala">
+    <thead><tr>
+      <th>Pessoa</th><th>Almoço</th>
+      {% for t in faixas %}<th class="faixa">{{ t }}</th>{% endfor %}
+    </tr></thead>
+    {% for g in grupos %}
+    <tbody>
+      <tr class="setor-titulo"><th colspan="{{ faixas|length + 2 }}">{{ g.setor }}
+        <span class="dica">· {{ g.pessoas|length }} {{ 'pessoa' if g.pessoas|length == 1 else 'pessoas' }} no dia · mínimo {{ g.minimo }}</span></th></tr>
+      {% for p in g.pessoas %}{{ linha(p) }}{% endfor %}
+      <tr class="setor-total">
+        <th scope="row" colspan="2">Atendendo / mínimo</th>
+        {% for f in g.faixas %}
+        <td class="faixa {{ 'abaixo' if not f.ok }}">{{ f.atendendo }} / {{ g.minimo }}</td>
+        {% endfor %}
+      </tr>
+    </tbody>
+    {% endfor %}
+    {% if sem_setor %}
+    <tbody>
+      <tr class="setor-titulo"><th colspan="{{ faixas|length + 2 }}">Sem setor válido <span class="dica">· não conta na cobertura</span></th></tr>
+      {% for p in sem_setor %}{{ linha(p) }}{% endfor %}
+    </tbody>
+    {% endif %}
+  </table>
+  </div>
+  {% if not ns.alguem and not sem_setor %}
+  <p class="vazio">{{ icone("clock") }}Ninguém trabalha neste dia.</p>
+  {% endif %}
+  {% if editar and (ns.alguem or sem_setor) %}
+  <div class="botoes">
+    <button class="botao secundario" name="acao" value="conferir">Conferir escala</button>
+    <a href="{{ url_for('horarios.escala', dia=dia) }}" class="botao secundario">Descartar mudanças</a>
+    <button class="botao" name="acao" value="salvar">Salvar escala</button>
+  </div>
+  {% endif %}
+</form>
+{% endblock %}

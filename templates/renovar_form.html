@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Renovar contrato de {{ f.nome }}{% endblock %}
+{% block conteudo %}
+{% set do_perfil = request.values.get('voltar') == 'perfil' %}
+{% set url_voltar = url_for('funcionarios.perfil', fid=f.id, _anchor='contrato') if do_perfil else url_for('funcionarios.lista') %}
+<a class="voltar" href="{{ url_voltar }}">{{ icone("arrow-left") }}{{ 'Perfil' if do_perfil else 'Funcionários' }}</a>
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Renovar contrato de {{ f.nome }}</h1>
+    <p class="subtitulo">Contrato atual: {{ fmt(f.inicio_contrato) }} a {{ fmt(f.fim_contrato) }} ·
+      <a href="{{ url_for('funcionarios.perfil', fid=f.id) }}">Ver perfil</a></p>
+  </div>
+</div>
+
+<form method="post" class="cartao formulario">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if do_perfil %}<input type="hidden" name="voltar" value="perfil">{% endif %}
+
+  <fieldset>
+    <legend>{{ icone("calendar") }}Novo contrato</legend>
+    <div class="linha">
+      <label>Início do novo contrato <input type="date" value="{{ novo_inicio.isoformat() }}" disabled>
+        <span class="dica">O dia seguinte ao fim do contrato atual.</span></label>
+      <label>Fim do novo contrato <input type="date" name="fim_contrato" value="{{ novo_fim }}"
+             min="{{ novo_inicio.isoformat() }}" required autofocus>
+        <span class="dica">Sugestão: a mesma duração do contrato atual.</span></label>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>{{ icone("sun") }}Férias</legend>
+    {% if transfere %}
+    <p class="nota">{{ icone("info") }}<span>As férias que ainda não foram tiradas
+      {%- if periodos %} ({% for p in periodos if p.status != 'Tirada' %}{{ p.periodo }}º período: {{ p.status }}{{ ', ' if not loop.last }}{% endfor %}){% endif %}
+      <strong>passam para o novo contrato</strong>, nos últimos 30 dias dele, e os dias continuam no
+      <a href="{{ url_for('funcionarios.perfil', fid=f.id, _anchor='ferias') }}">saldo de férias</a>. A contagem dos 6 meses continua
+      do contrato anterior: quem já estava "Pendente" continua "Pendente". Férias "Previstas" voltam para o
+      cálculo automático, porque as datas planejadas eram do contrato atual.</span></p>
+    {% else %}
+    <p class="nota">{{ icone("info") }}<span>As férias deste contrato já foram <strong>tiradas</strong>.
+      O novo contrato começa um ciclo de férias novo ("Aguardando" até completar 6 meses). O que sobrou do
+      <a href="{{ url_for('funcionarios.perfil', fid=f.id, _anchor='ferias') }}">saldo de férias</a> continua valendo.</span></p>
+    {% endif %}
+  </fieldset>
+
+  {% include "_renovacoes.html" %}
+
+  <div class="botoes">
+    <a href="{{ url_voltar }}" class="botao secundario">Cancelar</a>
+    <button class="botao">{{ icone("refresh") }}Renovar contrato</button>
+  </div>
+</form>
+{% endblock %}

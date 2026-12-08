@@ -1,0 +1,74 @@
+{% from "_icones.html" import icone -%}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Funcionários{% endblock %} · Ephen · {{ nome_organizacao }}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/marca.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/tema.css', v=versao_estatico) }}">
+  <script src="{{ url_for('static', filename='js/app.js', v=versao_estatico) }}" defer></script>
+</head>
+<body class="{{ 'com-lateral' if usuario }}">
+  {% if usuario %}
+  {% set area = request.blueprint or '' %}
+  <header class="barra-movel">
+    <button type="button" class="menu-botao" id="menu-botao" aria-label="Abrir menu"
+            aria-controls="lateral" aria-expanded="false">{{ icone("menu") }}</button>
+    <img src="{{ url_for('static', filename='img/marca.svg') }}" alt="" width="28" height="28">
+    <span class="marca">Gerenciador de Funcionários</span>
+  </header>
+
+  <aside class="lateral" id="lateral">
+    <a class="logo-bloco" href="{{ url_for('consulta.painel') }}" aria-label="Início">
+      <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="Ephen" width="480" height="120">
+    </a>
+    <p class="sistema-nome"><strong>Gerenciador de Funcionários</strong>{{ nome_organizacao }}</p>
+    {% if not usuario.precisa_trocar %}
+    <nav class="menu" aria-label="Menu principal">
+      {# (tela, rótulo, ícone): o item fica destacado em todas as telas do mesmo Blueprint #}
+      {% set itens = [('consulta.painel', 'Consulta', 'consulta'), ('funcionarios.lista', 'Funcionários', 'users'),
+                      ('ferias.lista', 'Férias', 'sun'), ('horarios.lista', 'Horários', 'clock'),
+                      ('ajustes.tela', 'Ajustar horário', 'calendar-clock')] %}
+      {% if usuario.admin %}
+        {% set itens = itens + [('usuarios.lista', 'Usuários', 'shield'), ('auditoria.lista', 'Auditoria', 'list')] %}
+      {% endif %}
+      {% for tela, rotulo, ic in itens %}
+      {% set aqui = area == tela.split('.')[0] %}
+      <a href="{{ url_for(tela) }}" class="{{ 'ativo' if aqui }}"
+         {% if aqui %}aria-current="page"{% endif %}>{{ icone(ic) }}{{ rotulo }}
+        {%- if tela == 'usuarios.lista' and pedidos_de_senha %}
+        <span class="contador" title="Pedidos de redefinição de senha">{{ pedidos_de_senha }}</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    {% endif %}
+    <div class="usuario-logado">
+      <strong class="usuario-nome">{{ usuario.nome }}</strong>
+      <span class="usuario-cargo">{{ usuario.cargo or 'Sem cargo' }}</span>
+      <span class="selo nivel {{ 'admin' if usuario.admin }}">{{ 'Administrador' if usuario.admin else 'Visualizador' }}</span>
+      <a class="link-conta {{ 'ativo' if request.endpoint == 'acesso.minha_senha' }}" href="{{ url_for('acesso.minha_senha') }}">{{ icone("key") }}Minha conta · Alterar senha</a>
+      <form method="post" action="{{ url_for('acesso.logout') }}">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button class="botao-sair">{{ icone("log-out") }}Sair</button>
+      </form>
+    </div>
+  </aside>
+  <div class="sombra" id="sombra"></div>
+  {% endif %}
+
+  <main{% block classe_main %}{% endblock %}>
+    {% if usuario %}
+    <header class="cabecalho-impressao" aria-hidden="true">
+      <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="480" height="120">
+      <span>{{ nome_sistema }}<br>{{ nome_organizacao }}</span>
+    </header>
+    {% endif %}
+    {% for categoria, msg in get_flashed_messages(with_categories=true) %}
+      <div class="aviso {{ categoria }}" role="{{ 'alert' if categoria == 'erro' else 'status' }}">
+        {{ icone("alert" if categoria == "erro" else "check-circle" if categoria == "ok" else "info") }}{{ msg }}</div>
+    {% endfor %}
+    {% block conteudo %}{% endblock %}
+  </main>
+
+</body>
+</html>

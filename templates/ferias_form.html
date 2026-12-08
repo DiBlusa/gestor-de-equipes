@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}Férias de {{ fe.nome }}{% endblock %}
+{% block conteudo %}
+{% set do_perfil = request.values.get('voltar') == 'perfil' %}
+{% set url_voltar = url_for('funcionarios.perfil', fid=fe.funcionario_id, _anchor='ferias') if do_perfil else url_for('ferias.lista') %}
+<a class="voltar" href="{{ url_voltar }}">{{ icone("arrow-left") }}{{ 'Perfil' if do_perfil else 'Férias' }}</a>
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Férias de {{ fe.nome }}</h1>
+    <p class="subtitulo">{{ fe.periodo }}º período · Contrato de {{ fmt(fe.inicio_contrato) }} a {{ fmt(fe.fim_contrato) }} ·
+      <a href="{{ url_for('funcionarios.perfil', fid=fe.funcionario_id) }}">Ver perfil</a></p>
+  </div>
+</div>
+
+{% if saldo %}
+<p class="nota">{{ icone("sun") }}<span>Saldo de férias: <strong>{{ saldo.restantes }} dias</strong> ·
+  agendado {{ saldo.agendado }} · disponível para agendar <strong class="{{ 'saldo-negativo' if saldo.disponivel < 0 }}">{{ saldo.disponivel }}</strong>.
+  <a href="{{ url_for('funcionarios.perfil', fid=fe.funcionario_id, _anchor='ferias') }}">Ver detalhe</a></span></p>
+{% endif %}
+
+<div class="cartao formulario">
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if do_perfil %}<input type="hidden" name="voltar" value="perfil">{% endif %}
+
+    <fieldset>
+      <legend>{{ icone("calendar") }}Período</legend>
+      <div class="linha">
+        <label>Início das férias <input type="date" name="inicio" id="inicio" value="{{ (fe.inicio|string)[:10] if fe.inicio }}" required></label>
+        <label>Fim das férias <input type="date" name="fim" id="fim" value="{{ (fe.fim|string)[:10] if fe.fim }}" required></label>
+      </div>
+      {#- Disponível sem contar este período (se ele já está agendado): o app.js avisa se passar. -#}
+      {% set ja_agendado = dias_ferias(fe.inicio, fe.fim) if saldo and fe.status in agendadas and fe.inicio and fe.fim else 0 %}
+      <p class="dica" id="total-dias" aria-live="polite"
+         {%- if saldo %} data-disponivel="{{ saldo.disponivel + ja_agendado }}" data-agendadas="{{ agendadas|join('|') }}"{% endif %}></p>
+    </fieldset>
+
+    <fieldset>
+      <legend>{{ icone("calendar-clock") }}Status</legend>
+      <label>Status
+        <select name="status" id="status">
+          {% for s in status %}<option {{ 'selected' if s == fe.status }}>{{ s }}</option>{% endfor %}
+        </select>
+      </label>
+      <p class="nota">{{ icone("info") }}<span>"Aguardando" e "Pendente" continuam seguindo a regra dos 6 meses.
+        Depois de salvar, estas datas ficam <strong>protegidas</strong>: mudar o contrato ou marcar/desmarcar
+        "Deseja os 15 dias" não as recalcula.</span></p>
+    </fieldset>
+
+    <div class="botoes">
+      <a href="{{ url_voltar }}" class="botao secundario">Cancelar</a>
+      <button class="botao">Salvar</button>
+    </div>
+  </form>
+
+  {% if fe.datas_manuais %}
+  <form method="post" action="{{ url_for('ferias.restaurar', feid=fe.id) }}" class="restaurar"
+        data-confirmar="Voltar às datas calculadas pelo contrato?">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if do_perfil %}<input type="hidden" name="voltar" value="perfil">{% endif %}
+    <div class="aviso-inline">
+      <span><span class="selo editada">editada</span> Estas datas foram definidas à mão.</span>
+      <button class="botao secundario">Restaurar datas padrão</button>
+    </div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

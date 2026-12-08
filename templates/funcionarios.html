@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% from "_funcionario.html" import link_funcionario %}
+{% block titulo %}Funcionários{% endblock %}
+{% block classe_main %} class="container-largo"{% endblock %}
+{% block conteudo %}
+{% set rotulos = {'ativos': 'ativos', 'inativos': 'inativos', 'todos': 'no total'} %}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Funcionários</h1>
+    <p class="subtitulo">{{ lista|length }} {{ 'funcionário' if lista|length == 1 else 'funcionários' }} {{ rotulos[filtro] }}</p>
+  </div>
+  <div class="botoes">
+    <a class="botao secundario" href="{{ url_for('funcionarios.exportar_pdf', filtro=filtro) }}">{{ icone("file-down") }}Exportar PDF</a>
+    {% if usuario.admin %}<a class="botao" href="{{ url_for('funcionarios.novo') }}">{{ icone("plus") }}Adicionar</a>{% endif %}
+  </div>
+</div>
+
+<div class="barra-ferramentas">
+  <nav class="filtros" aria-label="Filtrar por situação">
+    {% for chave, rotulo in filtros.items() %}
+      <a href="{{ url_for('funcionarios.lista', filtro=chave) }}" class="chip {{ 'ativo' if filtro == chave }}"
+         {% if filtro == chave %}aria-current="page"{% endif %}>{{ rotulo }}</a>
+    {% endfor %}
+  </nav>
+  {% if lista %}
+  <label class="busca">
+    <span class="visualmente-oculto">Buscar</span>
+    {{ icone("search") }}
+    <input type="search" id="busca" data-busca="#tabela-funcionarios" placeholder="Buscar por nome, cargo ou setor" autocomplete="off" maxlength="80">
+  </label>
+  {% endif %}
+</div>
+
+{% if lista %}
+<div class="tabela-rolagem">
+<table id="tabela-funcionarios" class="tabela-larga tabela-cartoes">
+  <thead><tr>
+    <th class="col-nome">Nome</th><th>Cargo</th><th>Setor</th><th class="col-data">Início do contrato</th>
+    <th class="col-data">Fim do contrato</th><th class="col-situacao">Situação</th>
+    {% if usuario.admin %}<th class="col-menu"><span class="visualmente-oculto">Ações</span></th>{% endif %}
+  </tr></thead>
+  <tbody>
+  {% for f in lista %}
+    <tr class="{{ '' if f.ativo else 'inativo' }}" data-busca="{{ f.nome }} {{ f.cargo or '' }} {{ f.setor or '' }}">
+      <td class="cel-nome">{{ link_funcionario(f.id, f.nome) }}</td>
+      <td data-rotulo="Cargo">{{ f.cargo or '—' }}</td>
+      <td data-rotulo="Setor">{{ f.setor or '—' }}</td>
+      <td data-rotulo="Início do contrato" class="sem-quebra">{{ fmt(f.inicio_contrato) }}</td>
+      <td data-rotulo="Fim do contrato"><span class="sem-quebra">{{ fmt(f.fim_contrato) }}</span>{% if f.renovacoes %}<br><span class="dica">{{ f.renovacoes }} {{ 'renovação' if f.renovacoes == 1 else 'renovações' }}</span>{% endif %}</td>
+      <td data-rotulo="Situação"><span class="selo {{ 'verde' if f.ativo else 'cinza' }}">{{ 'Ativo' if f.ativo else 'Inativo' }}</span></td>
+      {% if usuario.admin %}
+      {# Menu de ações: o mesmo é aberto pelo "⋮" e pelo botão direito na linha (app.js, "Menu de ações") #}
+      <td class="acoes cel-menu">
+        <button type="button" class="botao-menu" data-menu-botao aria-haspopup="menu" aria-expanded="false"
+                aria-controls="menu-funcionario-{{ f.id }}" aria-label="Ações de {{ f.nome }}">{{ icone("more-vertical") }}</button>
+        <div class="menu-acoes" id="menu-funcionario-{{ f.id }}" role="menu" aria-label="Ações de {{ f.nome }}" hidden>
+          <a role="menuitem" tabindex="-1" href="{{ url_for('funcionarios.editar', fid=f.id) }}">{{ icone("pencil") }}Editar</a>
+          {% if f.ativo %}<a role="menuitem" tabindex="-1" href="{{ url_for('funcionarios.renovar', fid=f.id) }}">{{ icone("refresh") }}Renovar</a>{% endif %}
+          <div role="separator" class="menu-separador"></div>
+          <form method="post" action="{{ url_for('funcionarios.alternar', fid=f.id) }}" role="none"
+                data-confirmar="{{ ('Desativar ' if f.ativo else 'Reativar ') ~ f.nome ~ '?' }}">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button role="menuitem" tabindex="-1" class="{{ 'perigo' if f.ativo }}">{{ icone("power") }}{{ 'Desativar' if f.ativo else 'Reativar' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('funcionarios.excluir', fid=f.id, filtro=filtro) }}" role="none"
+                data-confirmar="{{ 'Excluir ' ~ f.nome ~ ' de vez? As férias e os horários também serão apagados. Isso não pode ser desfeito.' }}">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button role="menuitem" tabindex="-1" class="perigo">{{ icone("trash") }}Excluir</button>
+          </form>
+        </div>
+      </td>
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<p class="vazio sem-resultado" id="sem-resultado" hidden>{{ icone("search") }}Nenhum funcionário encontrado com essa busca.</p>
+</div>
+{% else %}
+<div class="cartao estado-vazio">
+  {{ icone("users") }}
+  <p>{{ 'Nenhum funcionário cadastrado ainda.' if filtro != 'inativos' else 'Nenhum funcionário inativo.' }}</p>
+  {% if usuario.admin and filtro != 'inativos' %}
+  <a class="botao" href="{{ url_for('funcionarios.novo') }}">{{ icone("plus") }}Adicionar o primeiro</a>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}

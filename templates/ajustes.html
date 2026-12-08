@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% from "_ajustes.html" import botoes_pedido, modal_recusa %}
+{% block titulo %}Ajustar horário{% endblock %}
+{% block conteudo %}
+{#- Tela "Ajustar horário".
+    A estrutura fica toda aqui; o app.js (seção "Ajustar horário") guarda o estado da tela num objeto só,
+    preenche as listas (dias, horários, colegas, compensações, grades) e mostra/esconde as partes conforme
+    esse estado. Nada é gravado até "Enviar pedido". As contas e as regras ficam em regras_ajuste.py. -#}
+<div class="cabecalho-pagina">
+  <div>
+    <h1>Ajustar horário</h1>
+    <p class="subtitulo">Mudanças só nesta semana. As horas da semana continuam as mesmas.</p>
+  </div>
+</div>
+
+{% if not funcs %}
+<div class="cartao estado-vazio">{{ icone("clock") }}<p>Nenhum estagiário ou contratado ativo.</p></div>
+{% else %}
+<div class="ajustar" id="ajustar" data-fid="{{ fid }}" data-nome="{{ f.nome }}" data-segunda="{{ segunda.isoformat() }}"
+     data-semana="{{ semana|tojson|forceescape }}" data-csrf="{{ csrf }}"
+     data-url-simular="{{ url_for('ajustes.simular') }}" data-url-opcoes="{{ url_for('ajustes.troca_opcoes') }}"
+     data-url-salvar="{{ url_for('ajustes.salvar') }}">
+
+  {# ---------- Quem e qual semana (mudar recarrega a página e recomeça o fluxo) ---------- #}
+  <form method="get" class="ajustar-selecao">
+    <label class="ajustar-funcionario">Funcionário
+      <select name="fid" data-auto-enviar>
+        {% for i, x in funcs.items() %}<option value="{{ i }}" {{ 'selected' if i == fid }}>{{ x.nome }}</option>{% endfor %}
+      </select>
+    </label>
+    <input type="hidden" name="data" value="{{ segunda.isoformat() }}">
+    <nav class="ajustar-semana" aria-label="Semana">
+      <a class="botao secundario" href="{{ url_for('ajustes.tela', fid=fid, data=anterior.isoformat()) }}" aria-label="Semana anterior">←</a>
+      <strong>{{ fmt(segunda)[:5] }} a {{ fmt(sexta) }}</strong>
+      <a class="botao secundario" href="{{ url_for('ajustes.tela', fid=fid, data=proxima.isoformat()) }}" aria-label="Próxima semana">→</a>
+    </nav>
+    <noscript><button class="botao secundario">Ver</button></noscript>
+    <p class="dica ajustar-quem">Só estagiários e contratados. A troca é entre estagiários ou entre contratados.</p>
+  </form>
+
+  {# ---------- Barra de saldo (fixa no alto ao rolar) ---------- #}
+  <div class="saldo-barra {{ 'ok' if semana.fechada else 'falta' }}" role="status" aria-live="polite">
+    <span data-saldo-texto>{{ semana.texto }}</span>
+    <span class="carregando" data-carregando hidden>Calculando…</span>
+  </div>
+  <p class="aviso erro" data-erro-rede hidden></p>
+
+  {# ---------- As duas opções ---------- #}
+  <div class="duas-opcoes" role="group" aria-label="O que você quer fazer?">
+    <button type="button" class="opcao-grande" data-acao="opcao" data-valor="horario" aria-pressed="false">
+      {{ icone("clock") }}<strong>Trocar horário</strong><span>Mudar o horário de um ou mais dias desta semana.</span></button>
+    <button type="button" class="opcao-grande" data-acao="opcao" data-valor="colega" aria-pressed="false">
+      {{ icone("users") }}<strong>Trocar com colega</strong><span>Um colega fica com um horário e você com um dele.</span></button>
+  </div>
+
+  {# ---------- Opção 1: Trocar horário (o mesmo formulário da tela de editar horário) ---------- #}
+  <section class="cartao formulario formulario-largo" data-secao="horario" hidden aria-label="Trocar horário">
+    <form id="form-ajuste" data-modo="ajuste" autocomplete="off"
+          data-vinculo="{{ vinculo or '' }}" data-desconta="{{ '1' if rh.DESCONTA_ALMOCO.get(vinculo) else '0' }}"
+          data-almoco="{{ rh.ALMOCO_ESTAGIO_MIN if vinculo == 'Estágio' else rh.ALMOCO_PSS_CARGO_MIN }}"
+          data-meio-periodo="{{ rh.LIMITE_MEIO_PERIODO_ESTAGIO_H * 60 }}">
+      <fieldset>
+        <legend>{{ icone("clock") }}{{ f.nome }} · semana de {{ fmt(segunda)[:5] }} a {{ fmt(sexta) }}</legend>
+        {% include "_form_horario.html" %}
+      </fieldset>
+    </form>
+    <p class="legenda-ajuste" aria-label="Legenda">
+      <span><i class="cor base"></i>Horário de sempre</span>
+      <span><i class="cor ajuste"></i>Já ajustado</span>
+      <span><i class="cor mudou"></i>Mudou agora</span>
+      <span><i class="cor problema"></i>Precisa corrigir</span>
+    </p>
+    <ul class="erros-ajuste" data-erros="horario" hidden></ul>
+    <div class="envio">
+      <label>Motivo <input data-motivo="horario" maxlength="{{ ra.TAM_MOTIVO }}" placeholder="Ex.: prova"></label>
+      <div class="envio-acao">
+        <span class="dica" data-falta="horario"></span>
+        <button type="button" class="botao" data-acao="enviar" data-valor="horario" disabled>Enviar pedido</button>
+      </div>
+    </div>
+  </section>
+
+  {# ---------- Opção 2: Trocar com colega (um passo por vez) ---------- #}
+  <section class="cartao troca" data-secao="colega" hidden aria-label="Trocar com colega">
+    <ol class="passos">
+      <li><button type="button" data-acao="ir-passo" data-valor="1"><span>1</span>Horário</button></li>
+      <li><button type="button" data-acao="ir-passo" data-valor="2"><span>2</span>Colega</button></li>
+      <li><button type="button" data-acao="ir-passo" data-valor="3"><span>3</span>Compensar</button></li>
+      <li><button type="button" data-acao="ir-passo" data-valor="4"><span>4</span>Resumo</button></li>
+    </ol>
+
+    <div class="passo" data-passo="1">
+      <h2>Qual horário trocar?</h2>
+      <p class="passo-rotulo">Dia</p>
+      <div class="escolhas" data-lista="dias"></div>
+      <div data-mostrar="de" hidden>
+        <p class="passo-rotulo">Sair de</p>
+        <div class="escolhas" data-lista="de"></div>
+      </div>
+      <div data-mostrar="para" hidden>
+        <p class="passo-rotulo">Para</p>
+        <div class="duas-escolhas">
+          <label class="escolha-cartao"><input type="radio" name="modo-para" value="sair" checked>
+            <strong>Um colega cobre</strong><span>Troca em dois dias.</span></label>
+          <label class="escolha-cartao"><input type="radio" name="modo-para" value="horario">
+            <strong>Outro horário no mesmo dia</strong><span>Fica com o horário de um colega.</span></label>
+        </div>
+        <div class="linha para-horario" data-mostrar="para-horario" hidden>
+          <label>Das <input type="time" data-para="inicio"></label>
+          <label>às <input type="time" data-para="fim"></label>
+        </div>
+      </div>
+      <p class="de-para" data-de-para hidden></p>
+    </div>
+
+    <div class="passo" data-passo="2" hidden>
+      <h2>Quem pode trocar?</h2>
+      <p class="dica" data-estado="colegas"></p>
+      <div class="cartoes-escolha" data-lista="colegas"></div>
+    </div>
+
+    <div class="passo" data-passo="3" hidden>
+      <h2>Qual horário do colega fazer em troca?</h2>
+      <div class="cartoes-escolha" data-lista="compensacoes"></div>
+    </div>
+
+    <div class="passo" data-passo="4" hidden>
+      <h2>Confira e envie</h2>
+      <p class="resumo-ajuste" data-resumo></p>
+      <ul class="erros-ajuste" data-erros="colega" hidden></ul>
+      <label class="motivo-troca">Motivo <input data-motivo="colega" maxlength="{{ ra.TAM_MOTIVO }}" placeholder="Ex.: prova"></label>
+    </div>
+
+    <div class="grades-troca" data-grades hidden></div>
+
+    <div class="navegacao-passos">
+      <button type="button" class="botao secundario" data-acao="voltar">← Voltar</button>
+      <span class="dica" data-falta="colega"></span>
+      <button type="button" class="botao" data-acao="continuar">Continuar →</button>
+      <button type="button" class="botao" data-acao="enviar" data-valor="colega" hidden disabled>Enviar pedido</button>
+    </div>
+  </section>
+</div>
+{% endif %}
+
+{# ---------- Pedidos ----------
+   A busca é no servidor (/ajustes?busca=...): funciona sem JavaScript e a URL pode ser recarregada/compartilhada.
+   Com JavaScript, o app.js filtra enquanto digita e troca só o bloco [data-pedidos-lista]. #}
+<h2 id="pedidos">Pedidos</h2>
+<form method="get" action="{{ url_for('ajustes.tela') }}#pedidos" class="busca-pedidos" role="search" data-busca-pedidos>
+  {% if fid %}<input type="hidden" name="fid" value="{{ fid }}">{% endif %}
+  <input type="hidden" name="data" value="{{ segunda.isoformat() }}">
+  <label class="busca">
+    <span class="visualmente-oculto">Buscar por funcionário</span>
+    {{ icone("search") }}
+    <input type="search" name="busca" value="{{ busca }}" placeholder="Buscar por funcionário" maxlength="80"
+           autocomplete="off" data-busca-campo>
+  </label>
+  <button class="botao secundario">Buscar</button>
+  <a class="botao secundario" href="{{ url_for('ajustes.tela', fid=fid or None, data=segunda.isoformat(), _anchor='pedidos') }}"
+     data-busca-limpar {{ 'hidden' if not busca }}>Limpar</a>
+  <span class="dica" data-busca-estado role="status" aria-live="polite" hidden></span>
+</form>
+<div data-pedidos-lista>
+{% if busca %}
+<p class="busca-resultado">{% if pedidos %}{{ pedidos|length }} {{ 'pedido encontrado' if pedidos|length == 1 else 'pedidos encontrados' }}
+  {%- else %}Nenhum pedido encontrado para '{{ busca }}'{% endif %}</p>
+{% endif %}
+{% if pedidos %}
+<div class="tabela-rolagem">
+<table class="tabela-pedidos">
+  <thead><tr><th>Pedido</th><th>Resumo</th><th>Situação</th><th><span class="visualmente-oculto">Ações</span></th></tr></thead>
+  <tbody>
+  {% for p in pedidos %}
+    <tr class="{{ 'pendente' if p.status == 'PENDENTE' }}">
+      <td><a href="{{ url_for('ajustes.detalhe', aid=p.id) }}"><strong>#{{ p.id }}</strong> {{ p.tipo_nome }}</a>
+        <br><span class="dica">{{ quando(p.criado_em) }} · {{ p.criado_por_nome or '—' }}</span></td>
+      <td>{{ p.resumo_txt }}<br><span class="dica">Motivo: {{ p.motivo }}</span>
+        {%- if p.status == 'RECUSADO' %}<br><span class="dica">Motivo da recusa: {{ p.motivo_recusa or 'Sem motivo informado' }}</span>{% endif %}</td>
+      <td><span class="selo pedido-{{ p.status|lower }}">{{ p.status_nome }}</span></td>
+      <td class="acoes">{{ botoes_pedido(p, usuario, chave, csrf) }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% elif not busca %}
+<p class="vazio">{{ icone("inbox") }}Nenhum pedido ainda.</p>
+{% endif %}
+</div>
+{% if usuario.admin %}{{ modal_recusa(csrf) }}{% endif %}
+{% endblock %}

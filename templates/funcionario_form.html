@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}{{ 'Novo funcionário' if novo else 'Editar funcionário' }}{% endblock %}
+{% block conteudo %}
+{% set do_perfil = not novo and request.values.get('voltar') == 'perfil' %}
+{% set url_voltar = url_for('funcionarios.perfil', fid=f.id, _anchor='contrato') if do_perfil else url_for('funcionarios.lista') %}
+<a class="voltar" href="{{ url_voltar }}">{{ icone("arrow-left") }}{{ 'Perfil' if do_perfil else 'Funcionários' }}</a>
+<div class="cabecalho-pagina">
+  <div>
+    <h1>{{ 'Novo funcionário' if novo else 'Editar ' ~ f.nome }}</h1>
+    <p class="subtitulo">{{ 'Preencha os dados do contrato.' if novo else 'Altere os dados e salve.' }}
+      {%- if not novo %} · <a href="{{ url_for('funcionarios.perfil', fid=f.id) }}">Ver perfil</a>{% endif %}</p>
+  </div>
+</div>
+
+<form method="post" class="cartao formulario">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if do_perfil %}<input type="hidden" name="voltar" value="perfil">{% endif %}
+
+  {% include "_form_dados.html" %}
+
+  {% include "_renovacoes.html" %}
+
+  <div class="botoes">
+    <a href="{{ url_voltar }}" class="botao secundario">Cancelar</a>
+    <button class="botao">Salvar</button>
+  </div>
+</form>
+{% endblock %}

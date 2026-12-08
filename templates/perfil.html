@@ -1,0 +1,282 @@
+{% extends "base.html" %}
+{% from "_icones.html" import icone %}
+{% block titulo %}{{ f.nome }}{% endblock %}
+{% block conteudo %}
+{#- Perfil do funcionário: cabeçalho, 3 cartões de destaque, Semana + A fazer, Férias.
+    Os números vêm prontos de rotas/funcionarios.py (dados_perfil), que usa regras_horario e regras_ferias.
+    "Editar" (só admin) troca o bloco pelo formulário ali mesmo (app.js, data-editar/data-bloco-*);
+    sem JavaScript, o botão é um link para o formulário de sempre. Os formulários postam para as rotas
+    de sempre com voltar=perfil e voltam para a seção (#contrato, #horario, #ferias). -#}
+{% set admin = usuario.admin %}
+{% macro botao_editar(bloco, url, rotulo="Editar") -%}
+  <a href="{{ url }}" class="botao secundario pequeno" data-editar="{{ bloco }}">{{ icone("pencil") }}{{ rotulo }}</a>
+{%- endmacro %}
+{% macro dias_txt(n) %}{{ n }} {{ 'dia' if n in (1, -1) else 'dias' }}{% endmacro %}
+{% macro selo_status(s) %}<span class="selo status-{{ s|lower }}">{{ s }}</span>{% endmacro %}
+
+<a class="voltar" href="{{ url_for('funcionarios.lista') }}">{{ icone("arrow-left") }}Funcionários</a>
+
+<div class="perfil">
+
+{# ---------- 1. Cabeçalho ---------- #}
+<header class="perfil-cabecalho" id="contrato">
+  <span class="avatar perfil-avatar" aria-hidden="true">{{ f.nome|iniciais }}</span>
+  <div class="perfil-identidade">
+    <h1>{{ f.nome }}</h1>
+    <p class="perfil-meta">{{ f.cargo or 'Sem cargo' }} · {{ f.setor or 'Sem setor' }} ·
+      <span class="selo {{ 'verde' if f.ativo else 'cinza' }}">{{ 'Ativo' if f.ativo else 'Inativo' }}</span></p>
+  </div>
+  <div class="botoes perfil-acoes">
+    {% if admin %}{{ botao_editar("dados", url_for('funcionarios.editar', fid=f.id, voltar='perfil')) }}{% endif %}
+    <a class="botao secundario pequeno" href="{{ url_for('funcionarios.perfil_pdf', fid=f.id) }}">{{ icone("file-down") }}PDF</a>
+  </div>
+</header>
+
+{% if admin %}
+<form method="post" action="{{ url_for('funcionarios.editar', fid=f.id) }}" class="bloco perfil-form" data-bloco-editar="dados" hidden>
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="voltar" value="perfil">
+  {% with novo=false %}{% include "_form_dados.html" %}{% endwith %}
+  <div class="botoes">
+    {% if f.ativo %}<a href="{{ url_for('funcionarios.renovar', fid=f.id, voltar='perfil') }}" class="botao secundario empurra-esquerda">{{ icone("refresh") }}Renovar contrato</a>{% endif %}
+    <button type="button" class="botao secundario" data-cancelar="dados">Cancelar</button>
+    <button class="botao">Salvar</button>
+  </div>
+</form>
+{% endif %}
+
+{# ---------- 2. Cartões de destaque ---------- #}
+<section class="destaques" aria-label="Resumo" data-bloco-ver="dados">
+  {% set disp = saldo.disponivel %}
+  <div class="destaque {{ 'alerta-vermelho' if disp < 0 }}">
+    <span class="rotulo">Férias</span>
+    <span class="destaque-valor"><span class="destaque-numero">{{ disp }}</span> {{ 'dia' if disp in (1, -1) else 'dias' }}</span>
+    <span class="rotulo">disponíveis{% if disp < 0 %} · o agendado passa do saldo{% endif %}</span>
+    <span class="destaque-linha">{{ saldo.agendado }} agendado{{ 's' if saldo.agendado != 1 }} ·
+      {% if saldo.proxima %}+15 em {{ fmt(saldo.proxima) }}{% else %}sem nova aquisição neste contrato{% endif %}</span>
+  </div>
+
+  {% set duracao = rh.formatar_duracao(carga) %}
+  <div class="destaque">
+    <span class="rotulo">Carga semanal</span>
+    <span class="destaque-valor"><span class="destaque-numero">{{ duracao.split(' ')[0] if duracao.endswith(' 00min') else duracao }}</span></span>
+    <span class="rotulo">{{ dias_trabalhados }}</span>
+  </div>
+
+  {% set c = contrato %}
+  <div class="destaque {{ 'alerta-vermelho' if f.ativo and c.vencido else 'alerta-amarelo' if f.ativo and c.vencendo }}">
+    <span class="rotulo">Contrato</span>
+    {% if c.vencido %}
+    <span class="destaque-valor"><span class="destaque-numero">Vencido</span></span>
+    <span class="rotulo">em {{ fmt(c.fim) }}</span>
+    {% else %}
+    <span class="destaque-valor"><span class="destaque-numero">{{ c.faltam }}</span> {{ 'dia' if c.faltam == 1 else 'dias' }}</span>
+    <span class="rotulo">até {{ fmt(c.fim) }}</span>
+    {% endif %}
+    <span class="progresso" role="progressbar" aria-label="Tempo de contrato cumprido" aria-valuemin="0" aria-valuemax="100"
+          aria-valuenow="{{ c.progresso }}"><span data-largura="{{ c.progresso }}"></span></span>
+    <span class="destaque-linha">{{ c.progresso }}% cumprido · {{ c.nome }}</span>
+  </div>
+</section>
+
+{# ---------- 3. Semana + A fazer ---------- #}
+<div class="perfil-colunas">
+  <section class="bloco" id="horario" aria-labelledby="titulo-semana">
+    <div class="bloco-cabecalho">
+      <h2 id="titulo-semana">Semana</h2>
+      {% if admin %}{{ botao_editar("horario", url_for('horarios.editar', fid=f.id, voltar='perfil')) }}{% endif %}
+    </div>
+    <div data-bloco-ver="horario">
+      <ul class="semana">
+        {% for d in semana %}
+        <li>
+          <span class="semana-dia">{{ d.abrev|capitalize }}</span>
+          {% if d.h %}
+          <span class="semana-horario">{{ d.h.entrada }}–{{ d.h.saida }}
+            {%- if d.h.almoco_inicio %} <span class="rotulo">almoço {{ d.h.almoco_inicio }}–{{ d.h.almoco_fim }}</span>
+            {%- elif d.falta_almoco %} <span class="falta">almoço não informado</span>{% endif %}</span>
+          <span class="semana-horas">{{ rh.formatar_duracao(d.minutos) }}</span>
+          {% else %}
+          <span class="semana-horario rotulo">Folga</span><span class="semana-horas rotulo">—</span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="semana-total"><span class="rotulo">Carga horária semanal</span> <strong>{{ duracao }}</strong></p>
+      {% if ajustes_semana %}
+      <p class="ajustes-semana"><span class="selo ajuste">ajuste</span> Esta semana:
+        {% for d in ajustes_semana %}{{ d.rotulo }}
+          {%- for t in d.turnos %} {{ t.inicio }}–{{ t.fim }}{{ ',' if not loop.last }}{% else %} folga{% endfor %}{{ ';' if not loop.last }}{% endfor %}.
+        <a href="{{ url_for('ajustes.tela', fid=f.id, data=segunda_atual.isoformat()) }}">Ver</a></p>
+      {% endif %}
+      {% if pode_ajustar %}<p class="rotulo"><a href="{{ url_for('ajustes.tela', fid=f.id) }}">Ajustar horário de um dia</a></p>{% endif %}
+    </div>
+    {% if admin %}
+    <form method="post" action="{{ url_for('horarios.editar', fid=f.id) }}" data-bloco-editar="horario" hidden class="perfil-form"
+          data-vinculo="{{ vinculo or '' }}" data-desconta="{{ '1' if rh.DESCONTA_ALMOCO.get(vinculo) else '0' }}"
+          data-almoco="{{ rh.ALMOCO_ESTAGIO_MIN if vinculo == 'Estágio' else rh.ALMOCO_PSS_CARGO_MIN }}"
+          data-meio-periodo="{{ rh.LIMITE_MEIO_PERIODO_ESTAGIO_H * 60 }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="voltar" value="perfil">
+      {% with atuais=horarios, erros_por_dia={} %}{% include "_form_horario.html" %}{% endwith %}
+      <div class="botoes">
+        <button type="button" class="botao secundario empurra-esquerda" id="copiar-segunda">{{ icone("copy") }}Copiar segunda</button>
+        <button type="button" class="botao secundario" data-cancelar="horario">Cancelar</button>
+        <button class="botao">Salvar</button>
+      </div>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="bloco" id="afazer" aria-labelledby="titulo-afazer">
+    <div class="bloco-cabecalho"><h2 id="titulo-afazer">A fazer</h2></div>
+    {% if afazer %}
+    <ul class="afazer">
+      {% for item in afazer %}
+      <li><span class="afazer-icone" aria-hidden="true">⚠</span>
+        <span>{{ item.texto }}{% if admin %}<br><a href="{{ item.url }}">→ {{ item.acao }}</a>{% else %}<br><span class="rotulo">→ {{ item.acao }}</span>{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="nada-pendente">Nada pendente <span aria-hidden="true">✓</span></p>
+    {% endif %}
+  </section>
+</div>
+
+{# ---------- 4. Férias ---------- #}
+<section class="bloco" id="ferias" aria-labelledby="titulo-ferias">
+  <div class="bloco-cabecalho">
+    <h2 id="titulo-ferias">Férias</h2>
+    {% if admin and periodos_atuais %}{{ botao_editar("ferias", url_for('ferias.editar', feid=periodos_atuais[0].id, voltar='perfil')) }}{% endif %}
+  </div>
+
+  <div data-bloco-ver="ferias">
+    <h3 class="rotulo">Próximas e últimas férias</h3>
+    {% if resumo_ferias %}
+    <table class="tabela-perfil">
+      <thead><tr><th>Período</th><th>Datas</th><th class="num">Dias</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for p in resumo_ferias %}
+        <tr>
+          <td>{{ p.periodo }}º período{% if p.contrato_id != atual.id %} <span class="rotulo">· {{ nome_contrato(p.numero) }}</span>{% endif %}</td>
+          <td>{{ fmt(p.inicio) }} a {{ fmt(p.fim) }}</td>
+          <td class="num">{{ dias_ferias(p.inicio, p.fim) }}</td>
+          <td>{{ selo_status(p.status) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="rotulo">Nenhuma férias registrada.</p>{% endif %}
+  </div>
+
+  {% if admin %}
+  <div data-bloco-editar="ferias" hidden class="perfil-form">
+    <p class="rotulo">Férias do contrato atual ({{ contrato.nome }}). Cada mudança é salva na hora.</p>
+    <table class="tabela-perfil tabela-empilha">
+      <thead><tr><th>Período</th><th>Datas</th><th>Status</th><th><span class="visualmente-oculto">Ações</span></th></tr></thead>
+      <tbody>
+      {% for p in periodos_atuais %}
+        <tr>
+          <td data-rotulo="Período">{{ p.periodo }}º período</td>
+          <td data-rotulo="Datas">{{ fmt(p.inicio) }} a {{ fmt(p.fim) }} · {{ dias_txt(dias_ferias(p.inicio, p.fim)) }}</td>
+          <td data-rotulo="Status">
+            <form method="post" action="{{ url_for('ferias.mudar_status', feid=p.id) }}">
+              <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar" value="perfil">
+              <select name="status" data-auto-enviar class="select-status status-{{ p.status|lower }}"
+                      aria-label="Status do {{ p.periodo }}º período">
+                {% for s in status_ferias %}<option {{ 'selected' if s == p.status }}>{{ s }}</option>{% endfor %}
+              </select>
+            </form>
+          </td>
+          <td class="acoes"><a href="{{ url_for('ferias.editar', feid=p.id, voltar='perfil') }}" class="acao">{{ icone("pencil") }}Datas</a></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% set dividido = periodos_atuais|selectattr('periodo', 'equalto', 2)|list|length > 0 %}
+    <div class="botoes">
+      <form method="post" action="{{ url_for('ferias.quinze_dias', fid=f.id) }}" class="empurra-esquerda">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="voltar" value="perfil">
+        <input type="hidden" name="dividir" value="{{ '0' if dividido else '1' }}">
+        <label class="interruptor">
+          <input type="checkbox" {{ 'checked' if dividido }} data-auto-enviar aria-label="Deseja os 15 dias">
+          <span class="interruptor-trilho" aria-hidden="true"></span>
+          <span class="interruptor-texto">Deseja os 15 dias</span>
+        </label>
+      </form>
+      <button type="button" class="botao secundario" data-cancelar="ferias">Concluir</button>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="expansores">
+    <details>
+      <summary>Ver todas as férias ({{ periodos|length }})</summary>
+      <table class="tabela-perfil tabela-empilha">
+        <thead><tr><th>Contrato</th><th>Período</th><th>Início</th><th>Fim</th><th class="num">Dias</th><th>Status</th>
+          {% if admin %}<th><span class="visualmente-oculto">Ações</span></th>{% endif %}</tr></thead>
+        <tbody>
+        {% for p in periodos|reverse %}
+          <tr>
+            <td data-rotulo="Contrato">{{ nome_contrato(p.numero) }}</td>
+            <td data-rotulo="Período">{{ p.periodo }}º</td>
+            <td data-rotulo="Início">{{ fmt(p.inicio) }}</td>
+            <td data-rotulo="Fim">{{ fmt(p.fim) }}</td>
+            <td data-rotulo="Dias" class="num">{{ dias_ferias(p.inicio, p.fim) }}</td>
+            <td data-rotulo="Status">{{ selo_status(p.status) }}{% if p.estimado %}
+              <span class="selo estimado" title="Período criado na migração: o registro original tinha sido apagado na renovação, então os dias ganhos foram considerados tirados.">Estimado na migração</span>{% endif %}</td>
+            {% if admin %}<td class="acoes"><a href="{{ url_for('ferias.editar', feid=p.id, voltar='perfil') }}" class="acao">{{ icone("pencil") }}Editar</a></td>{% endif %}
+          </tr>
+        {% else %}
+          <tr><td colspan="{{ 7 if admin else 6 }}" class="rotulo">Nenhuma férias registrada.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </details>
+
+    <details>
+      <summary>Como o saldo foi calculado</summary>
+      <p class="rotulo">A cada 6 meses completos de um contrato, contados do início dele, o funcionário ganha 15 dias.
+        O saldo não zera na renovação. Férias "Prevista" contam como agendado e só saem do saldo quando viram "Tirada".</p>
+      <table class="tabela-perfil tabela-empilha">
+        <thead><tr><th>Contrato</th><th>Período do contrato</th><th class="num">Ganhos</th><th class="num">Tirados</th>
+          <th class="num">Passou para o seguinte</th></tr></thead>
+        <tbody>
+        {% for c in saldo.contratos %}
+          <tr>
+            <td data-rotulo="Contrato">{{ c.nome }}{% if loop.last %} <span class="rotulo">(atual)</span>{% endif %}</td>
+            <td data-rotulo="Período">{{ fmt(c.inicio) }} a {{ fmt(c.fim) }}</td>
+            <td data-rotulo="Ganhos" class="num">{{ c.ganhos }}</td>
+            <td data-rotulo="Tirados" class="num">{{ c.tirados }}</td>
+            <td data-rotulo="Passou" class="num">{% if loop.last %}<span class="rotulo">{{ c.saldo_final }} até hoje</span>{% else %}{{ c.saldo_final }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <p class="conta-saldo"><span class="rotulo">Saldo</span> {{ dias_txt(saldo.restantes) }} <span class="rotulo">− agendado</span>
+        {{ saldo.agendado }} <span class="rotulo">= disponível</span> <strong>{{ dias_txt(saldo.disponivel) }}</strong></p>
+    </details>
+
+    {% if contratos|length > 1 %}
+    <details>
+      <summary>Ver contratos anteriores ({{ contratos|length - 1 }})</summary>
+      <table class="tabela-perfil tabela-empilha">
+        <thead><tr><th>Contrato</th><th>Período</th><th>Férias na renovação</th><th>Renovado em</th></tr></thead>
+        <tbody>
+        {% for c in contratos[:-1]|reverse %}
+          <tr>
+            <td data-rotulo="Contrato">{{ nome_contrato(c.numero) }}</td>
+            <td data-rotulo="Período">{{ fmt(c.inicio) }} a {{ fmt(c.fim) }}</td>
+            <td data-rotulo="Férias">{% if c.renovacao %}{{ 'Não tiradas passaram adiante' if c.renovacao.ferias_transferidas else 'Já tiradas' }}{% else %}—{% endif %}</td>
+            <td data-rotulo="Renovado em">{% if c.renovacao %}{{ quando(c.renovacao.criado_em) }}{% if c.renovacao.autor %} · {{ c.renovacao.autor }}{% endif %}{% else %}—{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </details>
+    {% endif %}
+  </div>
+</section>
+
+</div>
+{% endblock %}
